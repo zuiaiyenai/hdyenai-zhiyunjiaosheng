@@ -92,7 +92,7 @@ public class StreamingAsrWebSocketHandler extends AbstractWebSocketHandler {
         String token = message.path("token").asText();
         String language = message.path("language").asText();
         int sampleRate = message.path("sampleRate").asInt();
-        if (!"start".equals(type) || token.isBlank() || !jwtUtil.verifyToken(token)) {
+        if (!"start".equals(type) || token.isBlank() || !validAccessToken(token)) {
             fail(state, "UNAUTHORIZED", "访问令牌无效");
             return;
         }
@@ -107,6 +107,15 @@ public class StreamingAsrWebSocketHandler extends AbstractWebSocketHandler {
             cancel(state.authTimeout);
         } catch (Exception exception) {
             fail(state, "ASR_UNAVAILABLE", exception.getMessage());
+        }
+    }
+
+    private boolean validAccessToken(String token) {
+        try {
+            jwtUtil.parseAccessToken(token);
+            return true;
+        } catch (RuntimeException exception) {
+            return false;
         }
     }
 

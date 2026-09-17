@@ -1,6 +1,8 @@
 package com.a09.tts;
 
 import com.a09.tts.service.StreamingAsrSessionFactory;
+import com.a09.tts.auth.CurrentUser;
+import com.a09.tts.auth.Role;
 import com.a09.tts.util.JwtUtil;
 import com.a09.tts.websocket.StreamingAsrWebSocketHandler;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -47,7 +49,7 @@ class StreamingAsrWebSocketHandlerTest {
     void rejectsInvalidJwtBeforeOpeningAliyunSession() throws Exception {
         WebSocketSession browser = browserSession("invalid");
         List<String> messages = captureMessages(browser);
-        when(jwtUtil.verifyToken("bad-token")).thenReturn(false);
+        when(jwtUtil.parseAccessToken("bad-token")).thenThrow(new IllegalArgumentException("invalid"));
 
         handler.afterConnectionEstablished(browser);
         handler.handleMessage(browser, new TextMessage(
@@ -88,7 +90,8 @@ class StreamingAsrWebSocketHandlerTest {
                 mock(StreamingAsrSessionFactory.Session.class);
         ArgumentCaptor<StreamingAsrSessionFactory.Listener> listenerCaptor =
                 ArgumentCaptor.forClass(StreamingAsrSessionFactory.Listener.class);
-        when(jwtUtil.verifyToken("valid-token")).thenReturn(true);
+        when(jwtUtil.parseAccessToken("valid-token"))
+                .thenReturn(new CurrentUser(1, "alice", Role.USER));
         when(sessionFactory.open(listenerCaptor.capture())).thenReturn(aliyunSession);
 
         handler.afterConnectionEstablished(browser);

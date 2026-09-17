@@ -130,6 +130,19 @@ public class LoginRateLimiter {
         recordLocalFailure(key);
     }
 
+    public void clear(String ip) {
+        String key = key(ip);
+        attempts.remove(key);
+        if (redisAvailable()) {
+            try {
+                redisTemplate.delete(List.of(failureKey(key), lockKey(key)));
+            } catch (RuntimeException exception) {
+                degraded();
+                log.warn("Redis 登录限流清理失败", exception);
+            }
+        }
+    }
+
     void configureForTest(int maxFailures, Duration window, Duration lockDuration,
                           int fallbackMaxEntries, LongSupplier clock) {
         this.maxFailures = maxFailures;

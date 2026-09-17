@@ -1,0 +1,30 @@
+server:
+  address: "${SERVER_ADDRESS:0.0.0.0}"
+  port: "${SERVER_PORT:8081}"
+
+management:
+  server:
+    address: "${MANAGEMENT_SERVER_ADDRESS:0.0.0.0}"
+    port: "${MANAGEMENT_SERVER_PORT:9091}"
+
+app:
+  observability:
+    environment: prod
+    external-services-required: "${EXTERNAL_SERVICES_REQUIRED:true}"
+  cors:
+    allowed-origins: "${CORS_ALLOWED_ORIGINS}"
+
+jwt:
+  refresh-cookie-secure: "${JWT_REFRESH_COOKIE_SECURE:true}"
+
+asr:
+  api:
+    url: "${ASR_API_URL}"
+
+tts:
+  api:
+    url: "${TTS_API_URL}"
+
+sound-clone:
+  api:
+    url: "${SOUND_CLONE_API_URL}"

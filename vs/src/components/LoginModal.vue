@@ -1,0 +1,41 @@
+<script setup>
+import { ref } from 'vue'
+import { request, saveConnection } from '../services/api'
+
+const props = defineProps({ open: Boolean })
+const emit = defineEmits(['close', 'success', 'message'])
+const username = ref('')
+const password = ref('')
+const loading = ref(false)
+
+async function login() {
+  loading.value = true
+  try {
+    const data = await request('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: username.value, password: password.value })
+    })
+    const token = data.accessToken || data.token
+    if (!token) throw new Error(data.msg || '登录响应中没有访问令牌')
+    saveConnection(data)
+    emit('success')
+  } catch (error) {
+    emit('message', error.message, true)
+  } finally {
+    loading.value = false
+  }
+}
+</script>
+
+<template>
+  <div v-if="props.open" class="modal">
+    <div class="login-card">
+      <h2>登录智韵教声</h2><p>登录后即可调用语音教学服务</p>
+      <input v-model="username" placeholder="用户名">
+      <input v-model="password" type="password" placeholder="密码" @keyup.enter="login">
+      <button class="primary login-submit" :disabled="loading" @click="login">{{ loading ? '登录中…' : '登录' }}</button>
+      <button class="link-btn" @click="emit('close')">仅预览界面</button>
+    </div>
+  </div>
+</template>

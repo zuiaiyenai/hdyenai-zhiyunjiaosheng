@@ -24,7 +24,9 @@ public interface UserMapper {
      * @param user
      * @return 注册操作影响的行数，成功为 1，失败为 0。
      */
-    @Insert("insert into user(username, password, permission) VALUES (#{username},#{password},#{permission})")
+    @Insert("INSERT INTO user(username, password, permission, role, status) " +
+            "VALUES (#{username}, #{passwordHash}, FALSE, #{role}, #{status})")
+    @org.apache.ibatis.annotations.Options(useGeneratedKeys = true, keyProperty = "userId")
     public int register(User user);
 
     /**
@@ -33,8 +35,13 @@ public interface UserMapper {
      * @param username
      * @return 指定用户名的实体类
      */
-    @Select("select * from user where username=#{username}")
+    @Select("SELECT user_id, username, password AS password_hash, role, status, created_at, updated_at " +
+            "FROM user WHERE username = #{username}")
     public User findByUsername(String username);
+
+    @Select("SELECT user_id, username, password AS password_hash, role, status, created_at, updated_at " +
+            "FROM user WHERE user_id = #{userId}")
+    User findById(Integer userId);
 
     /**
      * 用于用户登录
@@ -42,9 +49,14 @@ public interface UserMapper {
      * @param username
      * @return 返回用户名对应的密码用于验证
      */
-    @Select("select password from user where username=#{username}")
+    @Select("SELECT password FROM user WHERE username = #{username}")
     public String login(String username);
 
-    @Update("UPDATE user SET password = #{password} WHERE username = #{username}")
-    int updatePassword(String username, String password);
+    @Update("UPDATE user SET password = #{passwordHash} WHERE user_id = #{userId}")
+    int updatePassword(@org.apache.ibatis.annotations.Param("userId") Integer userId,
+                       @org.apache.ibatis.annotations.Param("passwordHash") String passwordHash);
+
+    @Update("UPDATE user SET role = #{role} WHERE user_id = #{userId}")
+    int updateRole(@org.apache.ibatis.annotations.Param("userId") Integer userId,
+                   @org.apache.ibatis.annotations.Param("role") com.a09.tts.auth.Role role);
 }

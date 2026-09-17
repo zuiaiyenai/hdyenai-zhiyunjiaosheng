@@ -1,5 +1,7 @@
 package com.a09.tts.service.impl;
 
+import com.a09.tts.api.AuthenticationException;
+import com.a09.tts.auth.CurrentUser;
 import com.a09.tts.cleanup.PendingFileCleanupService;
 import com.a09.tts.mapper.VoiceMapper;
 import com.a09.tts.pojo.Voice;
@@ -13,6 +15,7 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -39,15 +42,15 @@ public class VoiceServiceImpl implements VoiceService {
     private PendingFileCleanupService pendingFileCleanupService;
 
     public List<Voice> findVisibleVoiceByName(
-            String voiceName, String username, int offset, int limit) {
+            String voiceName, CurrentUser currentUser, int offset, int limit) {
         return voiceMapper.findVisibleVoiceByName(
-                voiceName, username, offset, limit, (long) offset + limit);
+                voiceName, currentUser.username(), currentUser.userId(), currentUser.isAdmin(), offset, limit);
     }
 
-    @Cacheable(value = "voiceList", key = "#username + ':' + #offset + ':' + #limit")
-    public List<Voice> findVisibleVoices(String username, int offset, int limit) {
+    @Cacheable(value = "voiceList", key = "#currentUser.userId() + ':' + #currentUser.role() + ':' + #offset + ':' + #limit")
+    public List<Voice> findVisibleVoices(CurrentUser currentUser, int offset, int limit) {
         return voiceMapper.findVisibleVoices(
-                username, offset, limit, (long) offset + limit);
+                currentUser.username(), currentUser.userId(), currentUser.isAdmin(), offset, limit);
     }
 
     @Caching(evict = {
@@ -55,8 +58,9 @@ public class VoiceServiceImpl implements VoiceService {
             @CacheEvict(value = "voiceById", key = "#voiceId")
     })
     @Transactional
-    public int deleteVoiceById(int voiceId) {
+    public int deleteVoiceById(int voiceId, CurrentUser currentUser) {
         Voice voice = voiceMapper.findVoiceById(voiceId);
+        requireManage(voice, currentUser);
         int deleted = voiceMapper.deleteVoiceById(voiceId);
         if (deleted == 1 && voice != null && voice.getFilePath() != null) {
             String storageType = voice.getObjectKey() == null
@@ -85,7 +89,8 @@ public class VoiceServiceImpl implements VoiceService {
             @CacheEvict(value = "voiceList", allEntries = true),
             @CacheEvict(value = "voiceById", key = "#voice.voiceId")
     })
-    public int updateVoiceSample(Voice voice) {
+    public int updateVoiceSample(Voice voice, CurrentUser currentUser) {
+        requireManage(voiceMapper.findVoiceById(voice.getVoiceId()), currentUser);
         return voiceMapper.updateVoiceSample(voice);
     }
 
@@ -93,12 +98,13 @@ public class VoiceServiceImpl implements VoiceService {
             @CacheEvict(value = "voiceList", allEntries = true),
             @CacheEvict(value = "voiceById", allEntries = true)
     })
-    public Voice upload(String name, String scene, boolean publicVisible, String owner, MultipartFile file)
+    public Voice upload(String name, String scene, boolean publicVisible,
+                        CurrentUser currentUser, MultipartFile file)
             throws Exception {
         uploadSecurity.validate(file, Type.AUDIO);
-        Long usedBytes = voiceMapper.sumStoredBytesByOwner(owner);
+        Long usedBytes = voiceMapper.sumStoredBytesByOwner(currentUser.userId(), currentUser.username());
         uploadSecurity.ensureQuota(usedBytes == null ? 0 : usedBytes, file.getSize());
-        String key = ObjectStorageKeys.voiceSample(owner, file.getOriginalFilename());
+        String key = ObjectStorageKeys.voiceSample(currentUser.username(), file.getOriginalFilename());
         String checksum = uploadSecurity.sha256(file);
         StoredObject stored;
         try (var input = file.getInputStream()) {
@@ -116,7 +122,8 @@ public class VoiceServiceImpl implements VoiceService {
         voice.setFileSize(stored.size());
         voice.setChecksumSha256(stored.checksumSha256());
         voice.setPublicVisible(publicVisible);
-        voice.setOwnerUsername(owner);
+        voice.setOwnerUsername(currentUser.username());
+        voice.setOwnerUserId(currentUser.userId());
         try {
             voiceMapper.addVoiceSample(voice);
             return voice;
@@ -130,5 +137,32 @@ public class VoiceServiceImpl implements VoiceService {
     @Cacheable(value = "voiceById", key = "#voiceId", unless = "#result == null")
     public Voice findById(int voiceId) {
         return voiceMapper.findVoiceById(voiceId);
+    }
+
+    public Voice findReadableById(int voiceId, CurrentUser currentUser) {
+        Voice voice = voiceMapper.findVoiceById(voiceId);
+        if (voice == null) {
+            return null;
+        }
+        if (!Boolean.TRUE.equals(voice.getPublicVisible()) && !canManage(voice, currentUser)) {
+            throw forbidden();
+        }
+        return voice;
+    }
+
+    private void requireManage(Voice voice, CurrentUser currentUser) {
+        if (voice != null && !canManage(voice, currentUser)) {
+            throw forbidden();
+        }
+    }
+
+    private boolean canManage(Voice voice, CurrentUser currentUser) {
+        return currentUser.isAdmin()
+                || voice.getOwnerUserId() != null && voice.getOwnerUserId().equals(currentUser.userId())
+                || voice.getOwnerUserId() == null && currentUser.username().equals(voice.getOwnerUsername());
+    }
+
+    private AuthenticationException forbidden() {
+        return new AuthenticationException(HttpStatus.FORBIDDEN, "FORBIDDEN", "无权操作该声音资源");
     }
 }

@@ -1,5 +1,6 @@
 package com.a09.tts.config;
 
+import com.a09.tts.auth.CurrentUser;
 import com.a09.tts.security.UserEndpointRateLimiter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,12 +27,13 @@ public class UserRateLimitInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
-        Object username = request.getAttribute("username");
-        if (username == null || "OPTIONS".equalsIgnoreCase(request.getMethod())) {
+        Object value = request.getAttribute(CurrentUser.REQUEST_ATTRIBUTE);
+        if (!(value instanceof CurrentUser currentUser)
+                || "OPTIONS".equalsIgnoreCase(request.getMethod())) {
             return true;
         }
         UserEndpointRateLimiter.Decision decision = rateLimiter.check(
-                username.toString(), endpoint(request, handler));
+                currentUser.userId().toString(), endpoint(request, handler));
         if (decision.allowed()) {
             return true;
         }

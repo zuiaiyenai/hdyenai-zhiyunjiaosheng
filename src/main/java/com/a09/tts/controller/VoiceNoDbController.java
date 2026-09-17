@@ -1,5 +1,6 @@
 package com.a09.tts.controller;
 
+import com.a09.tts.auth.CurrentUser;
 import com.a09.tts.api.PageResult;
 import com.a09.tts.api.Pagination;
 import com.a09.tts.pojo.Voice;
@@ -87,10 +88,10 @@ public class VoiceNoDbController {
     }
 
     private List<Voice> visibleVoices(HttpServletRequest request) {
-        String username = username(request);
+        CurrentUser currentUser = CurrentUser.require(request);
         return voices.values().stream()
                 .filter(voice -> Boolean.TRUE.equals(voice.getPublicVisible())
-                        || username.equals(voice.getOwnerUsername()))
+                        || canManage(voice, currentUser))
                 .sorted(Comparator.comparing(Voice::getVoiceId))
                 .toList();
     }
@@ -105,7 +106,8 @@ public class VoiceNoDbController {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("音色名称不能为空");
         }
-        String owner = username(request);
+        CurrentUser currentUser = CurrentUser.require(request);
+        String owner = currentUser.username();
         uploadSecurity.validate(file, Type.AUDIO);
         long usedBytes = voices.values().stream()
                 .filter(voice -> owner.equals(voice.getOwnerUsername()))
@@ -134,6 +136,7 @@ public class VoiceNoDbController {
         voice.setChecksumSha256(stored.checksumSha256());
         voice.setPublicVisible(publicVisible);
         voice.setOwnerUsername(owner);
+        voice.setOwnerUserId(currentUser.userId());
         voice.setCreatedAt(LocalDateTime.now());
         voices.put(voice.getVoiceId(), voice);
         return ResponseEntity.status(HttpStatus.CREATED).body(voice);
@@ -145,7 +148,7 @@ public class VoiceNoDbController {
         if (current == null) {
             return ResponseEntity.notFound().build();
         }
-        if (!canManage(current, request)) {
+        if (!canManage(current, CurrentUser.require(request))) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         if (incoming.getVoiceName() != null && !incoming.getVoiceName().isBlank()) {
@@ -164,7 +167,7 @@ public class VoiceNoDbController {
         if (voice == null) {
             return ResponseEntity.notFound().build();
         }
-        if (!canManage(voice, request)) {
+        if (!canManage(voice, CurrentUser.require(request))) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         voices.remove(voiceId);
@@ -181,7 +184,7 @@ public class VoiceNoDbController {
             return ResponseEntity.notFound().build();
         }
         if (!Boolean.TRUE.equals(voice.getPublicVisible())
-                && !username(request).equals(voice.getOwnerUsername())) {
+                && !canManage(voice, CurrentUser.require(request))) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         try {
@@ -228,13 +231,9 @@ public class VoiceNoDbController {
         voices.put(voice.getVoiceId(), voice);
     }
 
-    private boolean canManage(Voice voice, HttpServletRequest request) {
-        String username = username(request);
-        return username.equals(voice.getOwnerUsername()) || "admin".equals(username);
-    }
-
-    private String username(HttpServletRequest request) {
-        Object value = request.getAttribute("username");
-        return value == null ? "anonymous" : value.toString();
+    private boolean canManage(Voice voice, CurrentUser currentUser) {
+        return currentUser.isAdmin()
+                || voice.getOwnerUserId() != null && voice.getOwnerUserId().equals(currentUser.userId())
+                || voice.getOwnerUserId() == null && currentUser.username().equals(voice.getOwnerUsername());
     }
 }

@@ -1,11 +1,17 @@
 package com.a09.tts;
 
-import com.a09.tts.pojo.User;
+import com.a09.tts.auth.CurrentUser;
+import com.a09.tts.auth.AuthenticationService;
+import com.a09.tts.auth.AuthenticationService.TokenPair;
+import com.a09.tts.auth.LoginRequest;
+import com.a09.tts.auth.RegisterRequest;
+import com.a09.tts.auth.Role;
 import com.a09.tts.pojo.Voice;
 import com.a09.tts.service.SpeakingPracticeService;
 import com.a09.tts.service.UserService;
 import com.a09.tts.service.VoiceService;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
@@ -49,18 +55,25 @@ class FlywayMySqlIntegrationTest {
                                 + "WHERE table_schema = DATABASE() "
                                 + "AND table_name IN ('user', 'voice', 'speaking_history')",
                         Integer.class));
-                assertEquals(11, jdbc.queryForObject(
+                assertEquals(14, jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
 
-                UserService userService = first.getBean(UserService.class);
-                User user = new User("phase2_user", "Phase2Password123", null);
-                assertEquals(1, userService.register(user));
-                assertFalse(user.getPermission());
-                assertTrue(userService.login("phase2_user", "Phase2Password123"));
+                AuthenticationService authentication = first.getBean(AuthenticationService.class);
+                var registration = authentication.register(
+                        new RegisterRequest("phase2_user", "Phase2Password123"));
+                assertEquals(Role.USER, registration.role());
+                TokenPair login = authentication.login(
+                        new LoginRequest("phase2_user", "Phase2Password123"), "127.0.0.1");
+                assertNotNull(login.response().accessToken());
+                assertEquals(1, jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM refresh_token WHERE token_hash <> ?",
+                        Integer.class, login.rawRefreshToken()));
+                CurrentUser currentUser = new CurrentUser(
+                        registration.userId(), registration.username(), registration.role());
 
                 VoiceService voiceService = first.getBean(VoiceService.class);
                 Voice voice = voiceService.upload(
-                        "Phase 2 voice", "integration", false, "phase2_user",
+                        "Phase 2 voice", "integration", false, currentUser,
                         new MockMultipartFile("file", "voice.wav", "audio/wav", TestMediaFiles.wav()));
                 assertNotNull(voice.getVoiceId());
                 assertFalse(Path.of(voice.getFilePath()).isAbsolute());
@@ -71,9 +84,18 @@ class FlywayMySqlIntegrationTest {
                 assertNotNull(voice.getChecksumSha256());
                 voiceId = voice.getVoiceId();
                 assertEquals(voiceId, voiceService.findVisibleVoices(
-                        "phase2_user", 0, 21).get(0).getVoiceId());
+                        currentUser, 0, 21).get(0).getVoiceId());
                 assertEquals(voiceId, voiceService.findVisibleVoiceByName(
-                        "Phase 2", "phase2_user", 0, 21).get(0).getVoiceId());
+                        "Phase 2", currentUser, 0, 21).get(0).getVoiceId());
+
+                jdbc.update("UPDATE user SET role = 'ADMIN' WHERE user_id = ?", registration.userId());
+                TokenPair refreshed = authentication.refresh(login.rawRefreshToken());
+                assertEquals(Role.ADMIN, first.getBean(com.a09.tts.util.JwtUtil.class)
+                        .parseAccessToken(refreshed.response().accessToken()).role());
+                authentication.logout(refreshed.rawRefreshToken());
+                org.junit.jupiter.api.Assertions.assertThrows(
+                        com.a09.tts.api.AuthenticationException.class,
+                        () -> authentication.refresh(refreshed.rawRefreshToken()));
 
                 assertEquals(1, jdbc.update(
                         "INSERT INTO speaking_history "
@@ -103,11 +125,102 @@ class FlywayMySqlIntegrationTest {
                 assertEquals(1, jdbc.queryForObject(
                         "SELECT COUNT(*) FROM speaking_history WHERE session_id = 'phase2-session'",
                         Integer.class));
-                assertEquals(11, jdbc.queryForObject(
+                assertEquals(14, jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
             }
         } finally {
             verifier.clean();
+        }
+    }
+
+    @Test
+    void legacyPermissionAndVoiceOwnerUpgradeToRoleAndUserId() {
+        String url = requiredEnvironment("MYSQL_INTEGRATION_URL");
+        String username = requiredEnvironment("MYSQL_INTEGRATION_USERNAME");
+        String password = System.getenv().getOrDefault("MYSQL_INTEGRATION_PASSWORD", "");
+        requireDedicatedVerificationSchema(url);
+        Flyway cleaner = Flyway.configure().dataSource(url, username, password)
+                .cleanDisabled(false).load();
+        cleaner.clean();
+        try {
+            Flyway.configure().dataSource(url, username, password)
+                    .target(MigrationVersion.fromVersion("12")).load().migrate();
+            JdbcTemplate jdbc = new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                    url, username, password));
+            jdbc.update("INSERT INTO user(username, password, permission) VALUES (?, ?, ?)",
+                    "legacy_user", "hash", false);
+            jdbc.update("INSERT INTO user(username, password, permission) VALUES (?, ?, ?)",
+                    "legacy_admin", "hash", true);
+            jdbc.update("INSERT INTO voice(voice_name, file_path, public_visible, owner_username) " +
+                            "VALUES (?, ?, ?, ?)", "legacy voice", "legacy.wav", false, "legacy_admin");
+
+            Flyway.configure().dataSource(url, username, password).load().migrate();
+
+            assertEquals("USER", jdbc.queryForObject(
+                    "SELECT role FROM user WHERE username = 'legacy_user'", String.class));
+            assertEquals("ADMIN", jdbc.queryForObject(
+                    "SELECT role FROM user WHERE username = 'legacy_admin'", String.class));
+            assertEquals(jdbc.queryForObject(
+                            "SELECT user_id FROM user WHERE username = 'legacy_admin'", Integer.class),
+                    jdbc.queryForObject("SELECT owner_user_id FROM voice WHERE voice_name = 'legacy voice'",
+                            Integer.class));
+            assertEquals(1, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() " +
+                            "AND table_name = 'refresh_token'", Integer.class));
+            assertEquals(14, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
+        } finally {
+            cleaner.clean();
+        }
+    }
+
+    @Test
+    void v13RefreshTokensReceiveIsolatedFamilies() {
+        String url = requiredEnvironment("MYSQL_INTEGRATION_URL");
+        String username = requiredEnvironment("MYSQL_INTEGRATION_USERNAME");
+        String password = System.getenv().getOrDefault("MYSQL_INTEGRATION_PASSWORD", "");
+        requireDedicatedVerificationSchema(url);
+        Flyway cleaner = Flyway.configure().dataSource(url, username, password)
+                .cleanDisabled(false).load();
+        cleaner.clean();
+        try {
+            Flyway.configure().dataSource(url, username, password)
+                    .target(MigrationVersion.fromVersion("13")).load().migrate();
+            JdbcTemplate jdbc = new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                    url, username, password));
+            jdbc.update("INSERT INTO user(username, password, permission) VALUES (?, ?, ?)",
+                    "v13_user", "hash", false);
+            Integer userId = jdbc.queryForObject(
+                    "SELECT user_id FROM user WHERE username = 'v13_user'", Integer.class);
+            String firstId = "11111111-1111-1111-1111-111111111111";
+            String secondId = "22222222-2222-2222-2222-222222222222";
+            jdbc.update("INSERT INTO refresh_token(token_id, user_id, token_hash, expires_at, created_at, " +
+                            "revoked_at, replaced_by_token_id) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 DAY), " +
+                            "NOW(), NOW(), ?)",
+                    firstId, userId, "a".repeat(64), secondId);
+            jdbc.update("INSERT INTO refresh_token(token_id, user_id, token_hash, expires_at, created_at) " +
+                            "VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 DAY), NOW())",
+                    secondId, userId, "b".repeat(64));
+
+            Flyway.configure().dataSource(url, username, password).load().migrate();
+
+            assertEquals(firstId, jdbc.queryForObject(
+                    "SELECT family_id FROM refresh_token WHERE token_id = ?", String.class, firstId));
+            assertEquals(secondId, jdbc.queryForObject(
+                    "SELECT family_id FROM refresh_token WHERE token_id = ?", String.class, secondId));
+            assertEquals("NO", jdbc.queryForObject(
+                    "SELECT IS_NULLABLE FROM information_schema.columns " +
+                            "WHERE table_schema = DATABASE() AND table_name = 'refresh_token' " +
+                            "AND column_name = 'family_id'", String.class));
+            org.junit.jupiter.api.Assertions.assertFalse(jdbc.queryForObject(
+                            "SELECT LOWER(EXTRA) FROM information_schema.columns " +
+                                    "WHERE table_schema = DATABASE() AND table_name = 'refresh_token' " +
+                                    "AND column_name = 'expires_at'", String.class)
+                    .contains("on update"));
+            assertEquals(14, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
+        } finally {
+            cleaner.clean();
         }
     }
 
@@ -117,6 +230,7 @@ class FlywayMySqlIntegrationTest {
                         "--spring.profiles.active=local",
                         "--spring.autoconfigure.exclude=",
                         "--server.port=0",
+                        "--management.server.port=0",
                         "--spring.datasource.url=" + url,
                         "--spring.datasource.username=" + username,
                         "--spring.datasource.password=" + password,
@@ -128,6 +242,7 @@ class FlywayMySqlIntegrationTest {
                         "--app.storage.local-root=" + tempDir.resolve("objects"),
                         "--app.upload-dir=" + tempDir.resolve("voices"),
                         "--jwt.secret=phase2-test-secret-that-is-at-least-32-characters",
+                        "--jwt.refresh-token-expiration-seconds=604800",
                         "--security.auth.enabled=false");
     }
 

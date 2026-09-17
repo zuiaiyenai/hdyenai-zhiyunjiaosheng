@@ -18,6 +18,7 @@ public class Voice implements Serializable {
     private String checksumSha256;
     private Boolean publicVisible;
     private String ownerUsername;
+    private Integer ownerUserId;
     private LocalDateTime createdAt;
 
     public Integer getVoiceId() { return voiceId; }
@@ -44,6 +45,8 @@ public class Voice implements Serializable {
     public void setPublicVisible(Boolean publicVisible) { this.publicVisible = publicVisible; }
     public String getOwnerUsername() { return ownerUsername; }
     public void setOwnerUsername(String ownerUsername) { this.ownerUsername = ownerUsername; }
+    public Integer getOwnerUserId() { return ownerUserId; }
+    public void setOwnerUserId(Integer ownerUserId) { this.ownerUserId = ownerUserId; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

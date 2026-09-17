@@ -1,0 +1,1526 @@
+openapi: 3.0.3
+info:
+  title: 智韵教声 FCTTS API
+  version: 2026.09.16
+  description: |
+    依据当前 `D:/code/fctts-main5` 控制器、请求对象、全局异常处理和 JWT 拦截器整理。
+
+    默认除注册、登录和基础健康检查外均需 Bearer JWT。媒体处理类接口采用异步任务：提交后获得
+    `taskId`，通过 `/api/tasks/{id}` 查询状态；对象型结果通过 `/api/tasks/{id}/result` 下载。
+    课件任务的 `resultData` 是项目 ID，应调用课件项目接口继续操作，而不是对象结果下载接口。
+
+    WebSocket `/ws/asr/stream` 不是 OpenAPI REST 操作，协议保存在顶层 `x-websocket` 扩展中。
+servers:
+  - url: http://localhost:8081
+    description: 本地 Spring Boot 业务端口
+security:
+  - bearerAuth: []
+tags:
+  - name: 用户认证
+  - name: 声音库
+  - name: 普通 TTS
+  - name: 方言 TTS
+  - name: ASR
+  - name: 口语练习
+  - name: 课件
+  - name: 异步任务
+  - name: 视频换声
+  - name: 声音复刻
+  - name: 无障碍学习
+  - name: 运维
+
+paths:
+  /user/register:
+    post:
+      tags: [用户认证]
+      summary: 注册用户
+      operationId: registerUser
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthRequest'
+            example:
+              username: student01
+              password: Study1234
+      responses:
+        '201':
+          description: 注册成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example: {code: 201, msg: 用户注册成功！}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /user/login:
+    post:
+      tags: [用户认证]
+      summary: 用户登录并获取 JWT
+      operationId: loginUser
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthRequest'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: 用户名或密码错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example: {code: 401, msg: 用户名或密码错误}
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /voice_library/list:
+    get:
+      tags: [声音库]
+      summary: 查询当前用户可见声音
+      description: page、size 都不传时返回数组；任一参数存在时返回分页对象。
+      operationId: listVoices
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 声音列表
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: array
+                    items: {$ref: '#/components/schemas/Voice'}
+                  - $ref: '#/components/schemas/VoicePage'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /voice_library/search:
+    get:
+      tags: [声音库]
+      summary: 按名称搜索可见声音
+      operationId: searchVoices
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema: {type: string}
+          example: 课程
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 搜索结果；返回规则与声音列表相同
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: array
+                    items: {$ref: '#/components/schemas/Voice'}
+                  - $ref: '#/components/schemas/VoicePage'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /voice_library/upload:
+    post:
+      tags: [声音库]
+      summary: 上传声音样本
+      operationId: uploadVoice
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, file]
+              properties:
+                name: {type: string, description: 音色名称}
+                scene: {type: string, default: ''}
+                public: {type: boolean, default: false}
+                file:
+                  type: string
+                  format: binary
+                  description: wav/mp3/m4a/flac/ogg/webm，默认最大 20MB
+      responses:
+        '201':
+          description: 上传成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Voice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+
+  /voice_library/update:
+    put:
+      tags: [声音库]
+      summary: 更新声音元数据
+      description: 仅所有者或 admin 可修改；客户端只应提交 voiceId、voiceName、applicationScene、publicVisible。
+      operationId: updateVoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VoiceUpdate'}
+      responses:
+        '200':
+          description: 数据库模式返回消息对象，nodb 模式返回更新后的 Voice
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/MessageResponse'
+                  - $ref: '#/components/schemas/Voice'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /voice_library/delete/{voiceId}:
+    delete:
+      tags: [声音库]
+      summary: 删除声音
+      operationId: deleteVoice
+      parameters:
+        - $ref: '#/components/parameters/VoiceId'
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MessageResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /voice_library/{voiceId}/audio:
+    get:
+      tags: [声音库]
+      summary: 试听声音样本
+      operationId: previewVoice
+      parameters:
+        - $ref: '#/components/parameters/VoiceId'
+      responses:
+        '200':
+          description: inline 音频；实际 Content-Type 取已保存的 mimeType
+          content:
+            audio/wav:
+              schema: {type: string, format: binary}
+            audio/mpeg:
+              schema: {type: string, format: binary}
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /voice_library/add:
+    post:
+      tags: [声音库]
+      summary: 已停用的声音新增入口
+      description: 仅数据库模式保留，固定返回 410；新客户端应调用 /voice_library/upload。
+      deprecated: true
+      operationId: deprecatedAddVoice
+      responses:
+        '410':
+          description: 接口已停用
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MessageResponse'}
+              example: {code: 410, msg: 该接口已停用，请使用 /voice_library/upload 上传声音文件}
+
+  /voice/synthesize:
+    post:
+      tags: [普通 TTS]
+      summary: 合成 WAV 音频
+      operationId: synthesizeVoice
+      requestBody:
+        $ref: '#/components/requestBodies/TtsRequestBody'
+      responses:
+        '200':
+          description: WAV 音频
+          content:
+            audio/wav:
+              schema: {type: string, format: binary}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /voice/stream:
+    post:
+      tags: [普通 TTS]
+      summary: 流式合成 WAV 音频
+      operationId: streamVoice
+      requestBody:
+        $ref: '#/components/requestBodies/TtsRequestBody'
+      responses:
+        '200':
+          description: 流式 WAV；Content-Disposition 为 inline，Cache-Control 为 no-store
+          content:
+            audio/wav:
+              schema: {type: string, format: binary}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /dialect/voices:
+    get:
+      tags: [方言 TTS]
+      summary: 查询方言音色目录
+      operationId: listDialectVoices
+      responses:
+        '200':
+          description: 按方言分组的音色目录
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DialectCatalog'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /dialect/synthesize:
+    post:
+      tags: [方言 TTS]
+      summary: 合成方言 MP3
+      operationId: synthesizeDialect
+      requestBody:
+        $ref: '#/components/requestBodies/DialectRequestBody'
+      responses:
+        '200':
+          description: MP3 音频
+          content:
+            audio/mpeg:
+              schema: {type: string, format: binary}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /dialect/stream:
+    post:
+      tags: [方言 TTS]
+      summary: 流式合成方言 MP3
+      operationId: streamDialect
+      requestBody:
+        $ref: '#/components/requestBodies/DialectRequestBody'
+      responses:
+        '200':
+          description: 流式 MP3；Cache-Control 为 no-store
+          content:
+            audio/mpeg:
+              schema: {type: string, format: binary}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /asr/transcribe:
+    post:
+      tags: [ASR]
+      summary: 提交音频转写任务
+      operationId: submitAsrTranscription
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: wav/mp3/m4a/flac/ogg/webm，默认最大 20MB
+                language: {type: string, default: zh, example: zh}
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /speaking_practice/example:
+    get:
+      tags: [口语练习]
+      summary: 获取口语练习示例
+      operationId: getSpeakingExample
+      responses:
+        '200':
+          description: 示例文本、音频地址和场景
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SpeakingExample'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /speaking_practice/evaluate:
+    post:
+      tags: [口语练习]
+      summary: 提交口语评测任务
+      operationId: submitSpeakingEvaluation
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, text]
+              properties:
+                file: {type: string, format: binary}
+                text: {type: string, description: 参考文本}
+                mode: {type: string, default: standard}
+                sessionId: {type: string, nullable: true}
+                language: {type: string, default: zh}
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /speaking_practice/history:
+    get:
+      tags: [口语练习]
+      summary: 查询当前用户的口语评测历史
+      operationId: getSpeakingHistory
+      parameters:
+        - name: sessionId
+          in: query
+          required: false
+          schema: {type: string}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 历史记录；db 与 nodb 模式字段可能不同
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: true}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /speaking_practice/dialogue/scenarios:
+    get:
+      tags: [口语练习]
+      summary: 查询情景对话场景
+      operationId: listDialogueScenarios
+      responses:
+        '200':
+          description: 对话场景
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DialogueScenario'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /speaking_practice/dialogue/start:
+    post:
+      tags: [口语练习]
+      summary: 启动情景对话
+      operationId: startDialogue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scenarioId]
+              properties:
+                scenarioId: {type: string, example: greeting}
+      responses:
+        '200':
+          description: 新对话会话
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DialogueState'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /speaking_practice/dialogue/continue:
+    post:
+      tags: [口语练习]
+      summary: 继续情景对话
+      operationId: continueDialogue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId]
+              properties:
+                sessionId: {type: string, format: uuid}
+      responses:
+        '200':
+          description: 下一轮对话或完成状态
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DialogueState'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /courseware/summary:
+    post:
+      tags: [课件]
+      summary: 提交 PPT/PPTX 摘要任务
+      operationId: submitPptSummary
+      requestBody:
+        $ref: '#/components/requestBodies/PresentationUpload'
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /courseware/projects:
+    post:
+      tags: [课件]
+      summary: 上传 PPT/PPTX 并提交课件创建任务
+      operationId: createCoursewareProject
+      requestBody:
+        $ref: '#/components/requestBodies/PresentationUpload'
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+    get:
+      tags: [课件]
+      summary: 查询课件项目列表
+      operationId: listCoursewareProjects
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 当前用户的课件项目分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /courseware/projects/{id}:
+    get:
+      tags: [课件]
+      summary: 查询课件项目详情
+      operationId: getCoursewareProject
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: 项目详情
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectView'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /courseware/projects/{id}/optimize:
+    post:
+      tags: [课件]
+      summary: 提交讲稿优化任务
+      description: 当前实现与 /optimize/tasks 等价，返回 202。
+      operationId: optimizeCourseware
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        $ref: '#/components/requestBodies/OptimizeRequest'
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /courseware/projects/{id}/script:
+    put:
+      tags: [课件]
+      summary: 保存完整讲稿
+      operationId: updateCoursewareScript
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [script]
+              properties:
+                script: {type: string, description: 修改后的完整讲稿}
+      responses:
+        '200':
+          description: 更新后的项目
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectView'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /courseware/projects/{id}/audio:
+    post:
+      tags: [课件]
+      summary: 提交课件音频生成任务
+      description: 当前实现与 /audio/tasks 等价，返回 202。
+      operationId: generateCoursewareAudio
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        $ref: '#/components/requestBodies/CoursewareAudioRequest'
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /courseware/projects/{id}/avatar:
+    post:
+      tags: [课件]
+      summary: 上传课件虚拟形象图片
+      operationId: uploadCoursewareAvatar
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [avatar]
+              properties:
+                avatar:
+                  type: string
+                  format: binary
+                  description: jpg/jpeg/png/gif，默认最大 10MB，最大 4096x4096
+      responses:
+        '200':
+          description: 更新后的项目
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectView'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /courseware/projects/{id}/video:
+    post:
+      tags: [课件]
+      summary: 提交课件视频生成任务
+      description: 当前实现与 /video/tasks 等价，返回 202。
+      operationId: generateCoursewareVideo
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /courseware/projects/{id}/optimize/tasks:
+    post:
+      tags: [课件]
+      summary: 提交讲稿优化任务（显式任务入口）
+      operationId: submitCoursewareOptimizeTask
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        $ref: '#/components/requestBodies/OptimizeRequest'
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /courseware/projects/{id}/audio/tasks:
+    post:
+      tags: [课件]
+      summary: 提交课件音频任务（显式任务入口）
+      operationId: submitCoursewareAudioTask
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        $ref: '#/components/requestBodies/CoursewareAudioRequest'
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /courseware/projects/{id}/video/tasks:
+    post:
+      tags: [课件]
+      summary: 提交课件视频任务（显式任务入口）
+      operationId: submitCoursewareVideoTask
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /courseware/projects/{id}/download/{artifact}:
+    get:
+      tags: [课件]
+      summary: 下载课件成果
+      operationId: downloadCoursewareArtifact
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - name: artifact
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [audio, video, package]
+      responses:
+        '200':
+          description: 成果附件；类型取决于 artifact
+          content:
+            audio/wav:
+              schema: {type: string, format: binary}
+            video/mp4:
+              schema: {type: string, format: binary}
+            application/zip:
+              schema: {type: string, format: binary}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/tasks:
+    get:
+      tags: [异步任务]
+      summary: 查询当前用户任务列表
+      operationId: listTasks
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 任务分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TaskPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /api/tasks/{id}:
+    get:
+      tags: [异步任务]
+      summary: 查询任务详情
+      description: 状态为 PENDING、RUNNING、SUCCESS、FAILED、CANCELLED 或 TIMEOUT。
+      operationId: getTask
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: 任务详情
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TaskView'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/tasks/{id}/cancel:
+    post:
+      tags: [异步任务]
+      summary: 取消任务
+      operationId: cancelTask
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: 取消后的任务状态
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TaskView'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/tasks/{id}/result:
+    get:
+      tags: [异步任务]
+      summary: 获取异步媒体任务结果
+      description: |
+        仅任务所有者可用，且任务必须为 SUCCESS。支持 ASR_TRANSCRIBE、VOICE_NOTE、VIDEO_SUBTITLES、
+        VIDEO_VOICE_SWAP、SOUND_CLONE、SPEAKING_EVALUATION、PPT_SUMMARY。课件任务不使用此接口。
+      operationId: getTaskResult
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: inline 结果；具体类型由任务决定
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: true}
+            text/plain:
+              schema: {type: string}
+            audio/wav:
+              schema: {type: string, format: binary}
+            video/mp4:
+              schema: {type: string, format: binary}
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /video_voice_swap/subtitles:
+    post:
+      tags: [视频换声]
+      summary: 提交视频字幕预览任务
+      operationId: submitVideoSubtitles
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [video]
+              properties:
+                video:
+                  type: string
+                  format: binary
+                  description: mp4/mov/webm/avi，默认最大 50MB
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /video_voice_swap/process:
+    post:
+      tags: [视频换声]
+      summary: 提交视频换声任务
+      operationId: submitVideoVoiceSwap
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [video, voiceType]
+              properties:
+                video: {type: string, format: binary}
+                voiceType: {type: string, description: 目标音色}
+                transcript: {type: string, description: 修订后的完整文本}
+                subtitles: {type: string, description: 可选 SRT 字幕}
+                includeSubtitles: {type: boolean, default: true}
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /sound_clone/capabilities:
+    get:
+      tags: [声音复刻]
+      summary: 查询声音复刻能力与缺失配置
+      operationId: getSoundCloneCapabilities
+      responses:
+        '200':
+          description: 当前环境能力
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoundCloneCapabilities'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /sound_clone/upload:
+    post:
+      tags: [声音复刻]
+      summary: 提交本地参考音频声音复刻任务
+      operationId: submitLocalSoundClone
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [prompt_text, prompt_lang, text, text_lang, audioFile]
+              properties:
+                prompt_text: {type: string, description: 参考音频对应文本}
+                prompt_lang: {type: string, example: zh}
+                text: {type: string, description: 待合成文本}
+                text_lang: {type: string, example: zh}
+                audioFile: {type: string, format: binary}
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /sound_clone/aliyun/clone:
+    post:
+      tags: [声音复刻]
+      summary: 创建阿里云复刻音色
+      operationId: cloneAliyunVoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [audioUrl, voicePrefix]
+              properties:
+                audioUrl: {type: string, format: uri, pattern: '^https://.+'}
+                voicePrefix: {type: string, pattern: '^[a-z0-9]{1,10}$'}
+      responses:
+        '200':
+          description: 阿里云音色名
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provider, voiceName]
+                properties:
+                  provider: {type: string, example: aliyun-nls-2.0}
+                  voiceName: {type: string}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /sound_clone/aliyun/synthesize:
+    post:
+      tags: [声音复刻]
+      summary: 使用阿里云复刻音色合成 MP3
+      operationId: synthesizeAliyunClone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, voiceName]
+              properties:
+                text: {type: string}
+                voiceName: {type: string}
+      responses:
+        '200':
+          description: MP3 音频
+          content:
+            audio/mpeg:
+              schema: {type: string, format: binary}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /accessibility/read-file:
+    post:
+      tags: [无障碍学习]
+      summary: 读取文本或 DOCX 文件
+      operationId: readAccessibleFile
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: txt/md 必须为 UTF-8，或有效 docx；默认最大 2MB
+      responses:
+        '200':
+          description: 提取的文本
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReadableText'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /accessibility/read-ppt:
+    post:
+      tags: [无障碍学习]
+      summary: 读取 PPT/PPTX 文本
+      operationId: readAccessiblePpt
+      requestBody:
+        $ref: '#/components/requestBodies/PresentationUpload'
+      responses:
+        '200':
+          description: 演示文稿文本
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReadablePresentation'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /accessibility/voice-note:
+    post:
+      tags: [无障碍学习]
+      summary: 提交语音笔记任务
+      operationId: submitVoiceNote
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [audio]
+              properties:
+                audio: {type: string, format: binary}
+                title: {type: string, default: 未命名笔记}
+      responses:
+        '202': {$ref: '#/components/responses/TaskAccepted'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /accessibility/voice-notes:
+    get:
+      tags: [无障碍学习]
+      summary: 查询语音笔记列表
+      operationId: listVoiceNotes
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 语音笔记分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VoiceNotePage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /accessibility/generate-summary:
+    post:
+      tags: [无障碍学习]
+      summary: 生成学习纪要
+      operationId: generateStudySummary
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, description: 待整理的学习材料}
+      responses:
+        '200':
+          description: AI 或本地规则生成的纪要
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudySummary'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /actuator/health:
+    get:
+      tags: [运维]
+      summary: 基础健康检查
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: 应用健康
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, example: UP}
+                additionalProperties: true
+        '503':
+          description: 应用不健康
+
+  /actuator/health/liveness:
+    get:
+      tags: [运维]
+      summary: 存活探针
+      description: 未列入 JWT 公开白名单；分离管理端口时还应由网络层限制访问。
+      operationId: liveness
+      responses:
+        '200':
+          description: 应用存活
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HealthResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {description: 存活检查失败}
+
+  /actuator/health/readiness:
+    get:
+      tags: [运维]
+      summary: 就绪探针
+      description: 当前配置聚合 readinessState、db、redis、externalServices；未列入 JWT 公开白名单。
+      operationId: readiness
+      responses:
+        '200':
+          description: 应用已就绪
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HealthResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503':
+          description: 应用未就绪
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HealthResponse'}
+
+  /actuator/info:
+    get:
+      tags: [运维]
+      summary: 应用信息
+      operationId: actuatorInfo
+      responses:
+        '200':
+          description: Actuator info
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: true}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /actuator/prometheus:
+    get:
+      tags: [运维]
+      summary: Prometheus 指标
+      operationId: prometheusMetrics
+      responses:
+        '200':
+          description: Prometheus 文本格式指标
+          content:
+            text/plain:
+              schema: {type: string}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: 从 0 开始
+      schema: {type: integer, minimum: 0, default: 0}
+    Size:
+      name: size
+      in: query
+      required: false
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    VoiceId:
+      name: voiceId
+      in: path
+      required: true
+      schema: {type: integer, format: int32, minimum: 1}
+    ProjectId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    TaskId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+
+  requestBodies:
+    TtsRequestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/TtsRequest'}
+          example:
+            text: 欢迎使用智韵教声。
+            voice: 课程讲解音色
+            speed: 1.0
+            pitch: 1.0
+            rhythm: 1.0
+    DialectRequestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/DialectRequest'}
+          example: {text: 欢迎来到东北。, voice: cuijie}
+    PresentationUpload:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required: [file]
+            properties:
+              file:
+                type: string
+                format: binary
+                description: 有效 ppt/pptx，默认最大 30MB、最多 200 页
+    OptimizeRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [instruction]
+            properties:
+              instruction: {type: string, example: 语言更口语化，并补充一个课堂例子}
+    CoursewareAudioRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CoursewareAudioRequest'
+
+  responses:
+    TaskAccepted:
+      description: 任务已接收
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/TaskSubmission'}
+          example: {taskId: 288206d4-4052-4d6d-983c-c6d81641cb9f, duplicate: false}
+    BadRequest:
+      description: 请求参数、文件格式或业务值不合法
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/ApiError'
+              - $ref: '#/components/schemas/MessageResponse'
+    Unauthorized:
+      description: 缺少或使用了无效 JWT
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AuthError'}
+    Forbidden:
+      description: 无权访问或管理资源
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+    NotFound:
+      description: 资源不存在或不属于当前用户
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+    TooManyRequests:
+      description: 登录失败过多、任务容量不足或接口限流
+      headers:
+        Retry-After:
+          description: 任务容量不足时建议等待秒数
+          schema: {type: integer}
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/ApiError'
+              - $ref: '#/components/schemas/MessageResponse'
+    PayloadTooLarge:
+      description: 请求超过 Multipart 总大小限制
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+    ServiceUnavailable:
+      description: 外部 TTS/ASR/AI 服务暂不可用
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+    InternalError:
+      description: 服务器内部错误
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/ApiError'
+              - $ref: '#/components/schemas/MessageResponse'
+
+  schemas:
+    AuthRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string, minLength: 1, example: student01}
+        password: {type: string, format: password, minLength: 1, example: Study1234}
+    LoginResponse:
+      type: object
+      required: [code, msg, token, username]
+      properties:
+        code: {type: integer, example: 200}
+        msg: {type: string, example: 登陆成功！}
+        token: {type: string, description: JWT}
+        username: {type: string, example: student01}
+    MessageResponse:
+      type: object
+      properties:
+        code: {type: integer}
+        msg: {type: string}
+    AuthError:
+      type: object
+      required: [code, message, timestamp]
+      properties:
+        code: {type: integer, example: 401}
+        message: {type: string, example: 缺少或无效的访问令牌}
+        timestamp: {type: string, format: date-time}
+    ApiError:
+      type: object
+      required: [code, errorCode, message, timestamp, details]
+      properties:
+        code: {type: integer, example: 400}
+        errorCode: {type: string, example: API_INVALID_ARGUMENT}
+        message: {type: string}
+        timestamp: {type: string, format: date-time}
+        details:
+          type: object
+          additionalProperties: {type: string}
+    Voice:
+      type: object
+      properties:
+        voiceId: {type: integer, format: int32}
+        voiceName: {type: string}
+        applicationScene: {type: string, nullable: true}
+        filePath: {type: string, nullable: true}
+        objectKey: {type: string, nullable: true}
+        storageProvider: {type: string, nullable: true}
+        storageBucket: {type: string, nullable: true}
+        mimeType: {type: string, nullable: true, example: audio/wav}
+        fileSize: {type: integer, format: int64, nullable: true}
+        checksumSha256: {type: string, nullable: true}
+        publicVisible: {type: boolean}
+        ownerUsername: {type: string}
+        createdAt: {type: string, format: date-time}
+    VoiceUpdate:
+      type: object
+      required: [voiceId]
+      properties:
+        voiceId: {type: integer, format: int32}
+        voiceName: {type: string}
+        applicationScene: {type: string, nullable: true}
+        publicVisible: {type: boolean}
+    VoicePage:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          properties:
+            content:
+              type: array
+              items: {$ref: '#/components/schemas/Voice'}
+    TtsRequest:
+      type: object
+      required: [text, voice]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 5000}
+        voice: {type: string, minLength: 1, maxLength: 100}
+        speed: {type: number, format: double, minimum: 0.5, maximum: 2.0, default: 1.0}
+        pitch: {type: number, format: double, minimum: 0.5, maximum: 2.0, default: 1.0}
+        rhythm: {type: number, format: double, minimum: 0.5, maximum: 2.0, default: 1.0}
+    DialectRequest:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 5000}
+        voice:
+          type: string
+          default: cuijie
+          enum: [cuijie, dahu, shanshan, jiajia, taozi, kelly, chuangirl, xiaoze, aikan, qingqing, zhiqing]
+    DialectVoice:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        dialect: {type: string}
+        description: {type: string}
+    DialectCatalog:
+      type: object
+      properties:
+        provider: {type: string, example: aliyun-nls-2.0}
+        dialects:
+          type: object
+          additionalProperties:
+            type: array
+            items: {$ref: '#/components/schemas/DialectVoice'}
+        total: {type: integer, example: 11}
+    TaskSubmission:
+      type: object
+      required: [taskId, duplicate]
+      properties:
+        taskId: {type: string, format: uuid}
+        duplicate: {type: boolean, description: 是否复用了相同活动任务}
+    TaskView:
+      type: object
+      required: [id, type, status, progress, attempts, maxAttempts]
+      properties:
+        id: {type: string, format: uuid}
+        type:
+          type: string
+          enum: [ASR_TRANSCRIBE, VOICE_NOTE, VIDEO_SUBTITLES, VIDEO_VOICE_SWAP, SOUND_CLONE, SPEAKING_EVALUATION, PPT_SUMMARY, COURSEWARE_CREATE, COURSEWARE_OPTIMIZE, COURSEWARE_AUDIO, COURSEWARE_VIDEO]
+        status:
+          type: string
+          enum: [PENDING, RUNNING, SUCCESS, FAILED, CANCELLED, TIMEOUT]
+        progress: {type: integer, minimum: 0, maximum: 100}
+        attempts: {type: integer, minimum: 0}
+        maxAttempts: {type: integer, minimum: 1}
+        resultData:
+          type: string
+          nullable: true
+          description: 对象型任务为内部结果键；课件任务为项目 ID
+        errorCode: {type: string, nullable: true}
+        errorMessage: {type: string, nullable: true}
+        availableAt: {type: string, format: date-time, nullable: true}
+        createdAt: {type: string, format: date-time, nullable: true}
+        startedAt: {type: string, format: date-time, nullable: true}
+        heartbeatAt: {type: string, format: date-time, nullable: true}
+        finishedAt: {type: string, format: date-time, nullable: true}
+    TaskPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          properties:
+            content:
+              type: array
+              items: {$ref: '#/components/schemas/TaskView'}
+    SpeakingExample:
+      type: object
+      properties:
+        example_text: {type: string}
+        example_audio: {type: string, example: /static/audio/example.mp3}
+        scenarios: {type: string, example: 'greeting,shopping,travel,english_intro'}
+      additionalProperties: true
+    DialogueScenario:
+      type: object
+      properties:
+        id: {type: string, example: greeting}
+        title: {type: string, example: 日常问候}
+        firstLine: {type: string}
+    DialogueState:
+      type: object
+      properties:
+        session_id: {type: string, format: uuid}
+        scenario_id: {type: string}
+        scenario_title: {type: string}
+        total_turns: {type: integer}
+        current_turn: {type: integer}
+        ai_message: {type: string}
+        message: {type: string}
+        is_completed: {type: boolean}
+    ProjectView:
+      type: object
+      required: [id, title, fileName, revision, speed, pitch, rhythm, audioReady, videoReady, avatarReady, status, createdAt, updatedAt]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        fileName: {type: string}
+        script: {type: string, nullable: true}
+        revision: {type: integer, minimum: 0}
+        voice: {type: string, nullable: true}
+        speed: {type: number, format: double}
+        pitch: {type: number, format: double}
+        rhythm: {type: number, format: double}
+        audioReady: {type: boolean}
+        videoReady: {type: boolean}
+        avatarReady: {type: boolean}
+        status: {type: string, enum: [PENDING, PROCESSING, SUCCEEDED, FAILED]}
+        errorMessage: {type: string, nullable: true}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    ProjectPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          properties:
+            content:
+              type: array
+              items: {$ref: '#/components/schemas/ProjectView'}
+    CoursewareAudioRequest:
+      type: object
+      required: [voice]
+      properties:
+        voice: {type: string}
+        speed: {type: number, format: double, default: 1.0}
+        pitch: {type: number, format: double, default: 1.0}
+        rhythm: {type: number, format: double, default: 1.0}
+    PageMetadata:
+      type: object
+      required: [content, page, size, hasNext]
+      properties:
+        content: {type: array, items: {}}
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 1, maximum: 100}
+        hasNext: {type: boolean}
+    SoundCloneCapabilities:
+      type: object
+      properties:
+        defaultProvider: {type: string, example: aliyun}
+        aliyun:
+          type: object
+          properties:
+            synthesisReady: {type: boolean}
+            cloneReady: {type: boolean}
+            tokenMode: {type: string}
+            externalAudioUrlRequired: {type: boolean}
+            missingSynthesisConfig: {type: array, items: {type: string}}
+            missingCloneConfig: {type: array, items: {type: string}}
+          additionalProperties: true
+        local:
+          type: object
+          properties:
+            available: {type: boolean}
+            apiUrl: {type: string, format: uri}
+          additionalProperties: true
+      additionalProperties: true
+    ReadableText:
+      type: object
+      properties:
+        text: {type: string}
+        fileName: {type: string}
+        textLength: {type: integer}
+        message: {type: string}
+    ReadablePresentation:
+      type: object
+      properties:
+        text: {type: string}
+        fileName: {type: string}
+        fileSize: {type: integer, format: int64}
+        message: {type: string}
+    VoiceNote:
+      type: object
+      properties:
+        fileName: {type: string}
+        content: {type: string}
+    VoiceNotePage:
+      type: object
+      properties:
+        notes:
+          type: array
+          items: {$ref: '#/components/schemas/VoiceNote'}
+        page: {type: integer}
+        size: {type: integer}
+        hasNext: {type: boolean}
+        total: {type: integer, description: 当前页数量}
+        message: {type: string}
+    StudySummary:
+      type: object
+      properties:
+        summary: {type: string}
+        generatedAt: {type: string, example: '2026-09-16 10:30:00'}
+        source: {type: string, enum: [ai, local]}
+    HealthResponse:
+      type: object
+      properties:
+        status: {type: string, example: UP}
+        components:
+          type: object
+          additionalProperties: true
+      additionalProperties: true
+
+x-websocket:
+  url: ws://localhost:8081/ws/asr/stream
+  description: 建连后 5 秒内发送 start；收到 ready 后发送 PCM16 二进制块，最后发送 stop。
+  clientMessages:
+    start:
+      example: {type: start, token: '<JWT>', language: zh, sampleRate: 16000}
+    audio:
+      format: binary PCM16 mono 16000Hz
+    stop:
+      example: {type: stop}
+  serverEvents:
+    - ready
+    - partial
+    - final
+    - complete
+    - error

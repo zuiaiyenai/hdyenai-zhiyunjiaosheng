@@ -1,6 +1,9 @@
 # Local configuration and credentials
 config/application-local.yml
 config/application-local.properties
+.env
+.env.*
+!**/.env.example
 
 # Build output and runtime data
 target/
@@ -13,6 +16,20 @@ venv/
 .pytest_cache/
 frontend/node_modules/
 frontend/dist/
+vs/node_modules/
+vs/dist/
+vs/.pnpm-store/
+vs/.npm-cache/
+.pnpm-store/
+config/dev-infra.env
+*.log
+*.tmp
+*.temp
+*~
+
+# Local frontend drafts and non-pnpm lockfiles
+vs/package-lock.json
+vs/Untitled-1.html
 
 # Local tools and IDE metadata
 .idea/

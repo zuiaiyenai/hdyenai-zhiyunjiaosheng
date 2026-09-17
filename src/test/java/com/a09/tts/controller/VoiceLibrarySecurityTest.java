@@ -1,6 +1,9 @@
 package com.a09.tts.controller;
 
 import com.a09.tts.TestMediaFiles;
+import com.a09.tts.auth.CurrentUser;
+import com.a09.tts.auth.Role;
+import com.a09.tts.api.AuthenticationException;
 import com.a09.tts.api.PageResult;
 import com.a09.tts.cleanup.PendingFileCleanupService;
 import com.a09.tts.mapper.VoiceMapper;
@@ -32,6 +35,8 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 
 class VoiceLibrarySecurityTest {
 
@@ -56,7 +61,10 @@ class VoiceLibrarySecurityTest {
         assertEquals("local", voice.getStorageProvider());
         assertEquals((long) content.length, voice.getFileSize());
         assertTrue(voice.getChecksumSha256() != null);
-        assertArrayEquals(content, bodyBytes(controller.preview(voice.getVoiceId(), owner)));
+        assertTrue(Files.isRegularFile(UploadUtils.resolveWithin(uploadRoot, voice.getFilePath())));
+        ResponseEntity<Resource> ownerPreview = controller.preview(voice.getVoiceId(), owner);
+        assertEquals(HttpStatus.OK, ownerPreview.getStatusCode());
+        assertArrayEquals(content, bodyBytes(ownerPreview));
 
         MockHttpServletRequest otherUser = requestFor("bob");
         assertEquals(HttpStatus.FORBIDDEN,
@@ -77,7 +85,7 @@ class VoiceLibrarySecurityTest {
         ReflectionTestUtils.setField(controller, "voiceService", service);
         ReflectionTestUtils.setField(controller, "uploadDir", uploadRoot.toString());
         Voice voice = privateVoice(7, "alice", "../secret.wav");
-        when(service.findById(7)).thenReturn(voice);
+        when(service.findReadableById(eq(7), any(CurrentUser.class))).thenReturn(voice);
 
         assertEquals(HttpStatus.GONE, controller.addVoice().getStatusCode());
         assertEquals(HttpStatus.NOT_FOUND,
@@ -93,7 +101,7 @@ class VoiceLibrarySecurityTest {
                 privateVoice(3, "alice", "3.wav"),
                 privateVoice(2, "alice", "2.wav"),
                 privateVoice(1, "alice", "1.wav"));
-        when(service.findVisibleVoices("alice", 0, 3)).thenReturn(window);
+        when(service.findVisibleVoices(any(CurrentUser.class), eq(0), eq(3))).thenReturn(window);
 
         Object body = controller.listAllVoices(0, 2, requestFor("alice")).getBody();
 
@@ -101,7 +109,7 @@ class VoiceLibrarySecurityTest {
         PageResult<?> page = (PageResult<?>) body;
         assertEquals(2, page.content().size());
         assertTrue(page.hasNext());
-        verify(service).findVisibleVoices("alice", 0, 3);
+        verify(service).findVisibleVoices(new CurrentUser(1, "alice", Role.USER), 0, 3);
     }
 
     @Test
@@ -112,11 +120,17 @@ class VoiceLibrarySecurityTest {
         ReflectionTestUtils.setField(controller, "uploadDir", uploadRoot.toString());
         Voice voice = privateVoice(8, "alice", "../../outside.wav");
         when(service.findById(8)).thenReturn(voice);
+        when(service.findReadableById(eq(8), any(CurrentUser.class)))
+                .thenThrow(new AuthenticationException(HttpStatus.FORBIDDEN, "FORBIDDEN", "forbidden"));
+        when(service.deleteVoiceById(eq(8), any(CurrentUser.class)))
+                .thenThrow(new AuthenticationException(HttpStatus.FORBIDDEN, "FORBIDDEN", "forbidden"));
 
         MockHttpServletRequest otherUser = requestFor("bob");
-        assertEquals(HttpStatus.FORBIDDEN, controller.preview(8, otherUser).getStatusCode());
-        assertEquals(HttpStatus.FORBIDDEN, controller.deleteVoice(8, otherUser).getStatusCode());
-        verify(service, never()).deleteVoiceById(8);
+        org.junit.jupiter.api.Assertions.assertThrows(AuthenticationException.class,
+                () -> controller.preview(8, otherUser));
+        org.junit.jupiter.api.Assertions.assertThrows(AuthenticationException.class,
+                () -> controller.deleteVoice(8, otherUser));
+        verify(service).deleteVoiceById(eq(8), any(CurrentUser.class));
     }
 
     @Test
@@ -125,7 +139,8 @@ class VoiceLibrarySecurityTest {
         VoiceController controller = new VoiceController();
         ReflectionTestUtils.setField(controller, "voiceService", service);
         ReflectionTestUtils.setField(controller, "uploadDir", uploadRoot.toString());
-        when(service.findById(9)).thenReturn(privateVoice(9, "alice", "missing.wav"));
+        when(service.findReadableById(eq(9), any(CurrentUser.class)))
+                .thenReturn(privateVoice(9, "alice", "missing.wav"));
 
         assertEquals(HttpStatus.NOT_FOUND,
                 controller.preview(9, requestFor("alice")).getStatusCode());
@@ -144,7 +159,7 @@ class VoiceLibrarySecurityTest {
         VoiceController controller = new VoiceController();
         ReflectionTestUtils.setField(controller, "voiceService", service);
         ReflectionTestUtils.setField(controller, "uploadDir", uploadRoot.toString());
-        when(service.findById(13)).thenReturn(voice);
+        when(service.findReadableById(eq(13), any(CurrentUser.class))).thenReturn(voice);
 
         ResponseEntity<Resource> response = controller.preview(13, requestFor("alice"));
 
@@ -174,7 +189,7 @@ class VoiceLibrarySecurityTest {
         ReflectionTestUtils.setField(service, "voiceMapper", mapper);
         ReflectionTestUtils.setField(service, "pendingFileCleanupService", cleanup);
 
-        assertEquals(1, service.deleteVoiceById(10));
+        assertEquals(1, service.deleteVoiceById(10, currentUser("alice")));
         assertTrue(Files.exists(outside));
         verify(mapper).deleteVoiceById(10);
         verify(cleanup).deleteOrEnqueue(PendingFileCleanupService.VOICE_STORAGE, outside.toString());
@@ -191,7 +206,7 @@ class VoiceLibrarySecurityTest {
         ReflectionTestUtils.setField(service, "voiceMapper", mapper);
         ReflectionTestUtils.setField(service, "pendingFileCleanupService", cleanup);
 
-        assertEquals(1, service.deleteVoiceById(11));
+        assertEquals(1, service.deleteVoiceById(11, currentUser("alice")));
         var order = inOrder(mapper, cleanup);
         order.verify(mapper).deleteVoiceById(11);
         order.verify(cleanup).deleteOrEnqueue(
@@ -205,7 +220,7 @@ class VoiceLibrarySecurityTest {
         ReflectionTestUtils.setField(failingService, "pendingFileCleanupService", cleanup);
 
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
-                () -> failingService.deleteVoiceById(11));
+                () -> failingService.deleteVoiceById(11, currentUser("alice")));
         verify(cleanup, org.mockito.Mockito.times(1)).deleteOrEnqueue(
                 PendingFileCleanupService.VOICE_STORAGE, "alice/voice.wav");
     }
@@ -223,7 +238,7 @@ class VoiceLibrarySecurityTest {
 
         TransactionSynchronizationManager.initSynchronization();
         try {
-            assertEquals(1, service.deleteVoiceById(12));
+            assertEquals(1, service.deleteVoiceById(12, currentUser("alice")));
             verify(cleanup, never()).deleteOrEnqueue(
                     PendingFileCleanupService.VOICE_STORAGE, "alice/transaction.wav");
 
@@ -238,10 +253,28 @@ class VoiceLibrarySecurityTest {
         }
     }
 
+    @Test
+    void serviceOwnershipAllowsOwnerAndAdminButRejectsOtherUser() {
+        Voice voice = privateVoice(21, "alice", "alice/voice.wav");
+        Voice incoming = privateVoice(21, "alice", "alice/voice.wav");
+        VoiceMapper mapper = mock(VoiceMapper.class);
+        when(mapper.findVoiceById(21)).thenReturn(voice);
+        when(mapper.updateVoiceSample(incoming)).thenReturn(1);
+        VoiceServiceImpl service = new VoiceServiceImpl();
+        ReflectionTestUtils.setField(service, "voiceMapper", mapper);
+
+        assertEquals(voice, service.findReadableById(21, currentUser("alice")));
+        org.junit.jupiter.api.Assertions.assertThrows(AuthenticationException.class,
+                () -> service.updateVoiceSample(incoming, currentUser("bob")));
+        assertEquals(1, service.updateVoiceSample(incoming,
+                new CurrentUser(99, "admin-role", Role.ADMIN)));
+    }
+
     private Voice privateVoice(int id, String owner, String filePath) {
         Voice voice = new Voice();
         voice.setVoiceId(id);
         voice.setOwnerUsername(owner);
+        voice.setOwnerUserId("alice".equals(owner) ? 1 : null);
         voice.setPublicVisible(false);
         voice.setFilePath(filePath);
         voice.setMimeType("audio/wav");
@@ -251,7 +284,14 @@ class VoiceLibrarySecurityTest {
     private MockHttpServletRequest requestFor(String username) {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setAttribute("username", username);
+        request.setAttribute(CurrentUser.REQUEST_ATTRIBUTE, currentUser(username));
         return request;
+    }
+
+    private CurrentUser currentUser(String username) {
+        int userId = "alice".equals(username) ? 1 : "bob".equals(username) ? 2 : 99;
+        Role role = "admin-role".equals(username) ? Role.ADMIN : Role.USER;
+        return new CurrentUser(userId, username, role);
     }
 
     private byte[] bodyBytes(ResponseEntity<Resource> response) throws Exception {

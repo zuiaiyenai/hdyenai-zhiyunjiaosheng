@@ -1,5 +1,8 @@
 package com.a09.tts.config;
 
+import com.a09.tts.api.ApiError;
+import com.a09.tts.api.AuthenticationException;
+import com.a09.tts.auth.CurrentUser;
 import com.a09.tts.util.JwtUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,8 +13,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.util.Map;
 
 @Component
 public class JwtAuthenticationInterceptor implements HandlerInterceptor {
@@ -33,16 +34,29 @@ public class JwtAuthenticationInterceptor implements HandlerInterceptor {
             return true;
         }
         String authorization = request.getHeader("Authorization");
-        if (authorization != null && authorization.startsWith("Bearer ")
-                && jwtUtil.verifyToken(authorization.substring(7))) {
-            request.setAttribute("username", jwtUtil.subject(authorization.substring(7)));
-            return true;
+        if (authorization == null || !authorization.startsWith("Bearer ")
+                || authorization.substring(7).isBlank()) {
+            return reject(response, new AuthenticationException(
+                    org.springframework.http.HttpStatus.UNAUTHORIZED,
+                    "TOKEN_MISSING", "缺少访问令牌"));
         }
-        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        try {
+            CurrentUser currentUser = jwtUtil.parseAccessToken(authorization.substring(7));
+            request.setAttribute(CurrentUser.REQUEST_ATTRIBUTE, currentUser);
+            request.setAttribute("username", currentUser.username());
+            return true;
+        } catch (AuthenticationException exception) {
+            return reject(response, exception);
+        }
+
+    }
+
+    private boolean reject(HttpServletResponse response, AuthenticationException exception) throws Exception {
+        response.setStatus(exception.status().value());
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         objectMapper.writeValue(response.getWriter(),
-                Map.of("code", 401, "message", "缺少或无效的访问令牌", "timestamp", Instant.now().toString()));
+                ApiError.of(exception.status().value(), exception.errorCode(), exception.getMessage()));
         return false;
     }
 }

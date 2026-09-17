@@ -1,5 +1,7 @@
 # 智韵教声
 
+> 本地 IDEA + `vs` + Windows nginx 的四步启动流程见 [docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md)。统一环境检查：`./scripts/check-dev-env.ps1`。
+
 面向教师、学生和内容创作者的教学语音与数字课件处理系统。项目以 Java 业务服务为核心，将文本转语音、语音识别、声音复刻、口语训练、课件生成、视频换声和无障碍学习整合到统一 Web 工作台，并通过身份认证、资源归属校验、异步任务和文件安全机制管理完整处理过程。
 
 ## 项目亮点
@@ -15,7 +17,7 @@
 
 ```mermaid
 flowchart TB
-    U["教师 / 学生 / 内容创作者"] --> WEB["Spring Boot 托管的静态 Web 页面"]
+    U["教师 / 学生 / 内容创作者"] --> WEB["Nginx :8080 托管 vs/dist"]
     WEB --> API["Spring MVC REST / 文件接口"]
     WEB --> WS["WebSocket 流式 ASR"]
     API --> AUTH["JWT / BCrypt / 登录限流"]
@@ -36,7 +38,7 @@ flowchart TB
 
 | 组件 | 主要职责 | 边界说明 |
 | --- | --- | --- |
-| 静态 Web 页面 | 登录、录音、上传、播放、编辑、状态查询和结果展示 | 当前仓库仅包含已构建产物，不是可复现构建的前端源码工程 |
+| Vue/Vite Web 前端 | 登录、录音、上传、播放、编辑、状态查询和结果展示 | `vs/` 是正式源码，Nginx 在 `127.0.0.1:8080` 托管 `vs/dist`；Spring Boot 8081 仅提供 API/WS |
 | Spring Boot 应用 | 鉴权、业务编排、用户隔离、任务状态、错误处理和外部调用 | 外部 AI 或语音服务不拥有本地业务状态 |
 | MySQL | 用户、声音、练习历史、课件项目和任务等长期数据 | `nodb` 模式不依赖数据库 |
 | Redis | 音色缓存和短期情景对话会话 | 未启用时使用进程内实现，不承担长期持久化 |
@@ -102,7 +104,7 @@ flowchart LR
 | 文档与媒体 | Apache POI、FFmpeg、ffprobe |
 | 可观测性 | Spring Boot Actuator、Micrometer、Prometheus |
 | 构建与部署 | Maven、Docker、Docker Compose、GitHub Actions |
-| 前端交付 | Spring Boot 托管的已构建 JavaScript/CSS 静态产物 |
+| 前端交付 | Vue 3、Vite、pnpm、Windows Nginx |
 
 ## 六、项目结构
 
@@ -110,8 +112,9 @@ flowchart LR
 .
 ├─ src/main/java/com/a09/tts/       # Controller、Service、Mapper、Repository、安全与配置
 ├─ src/main/resources/
-│  ├─ static/                       # 已构建的前端静态产物
+│  ├─ static/                       # 历史静态产物（后端已停止对外映射）
 │  └─ db/migration/                 # Flyway 数据库迁移
+├─ vs/                              # 正式 Vue 3 / Vite 前端源码与 pnpm 锁文件
 ├─ scripts/                         # FunASR、验证、负载冒烟和运维脚本
 ├─ ops/                             # 生产门禁、备份恢复与故障演练工具
 ├─ deploy/                          # 部署配置
@@ -136,7 +139,7 @@ JDK 17、Maven 3.9+；Compose 模式还需要 Docker Engine 与 Docker Compose v
 ./launch.ps1 -Mode nodb
 ```
 
-启动后访问 <http://localhost:8081>。演示账号：
+后端启动后按 [本地开发与演示启动](docs/LOCAL_DEVELOPMENT.md) 构建并启动 Nginx，浏览器统一访问 <http://127.0.0.1:8080>。8081 是 API/WS 端口，不再作为页面入口。演示账号：
 
 - `admin / admin123`
 - `demo / demo123`
@@ -190,15 +193,11 @@ MySQL、Redis、Python ASR、可观测性、负载冒烟和生产门禁的完整
 - [概要设计文档](04-智韵教声-概要设计文档.md)：系统边界、分层、模块、数据、安全与部署设计
 - [接口文档](05-智韵教声-接口文档.md)：REST、文件、音频流、WebSocket、认证、状态和错误约定
 - [运行指南](RUN.md)：本地启动、数据库、Redis、Python ASR、Compose、CI 与生产门禁
+- [认证演示](docs/AUTH_DEMO.md)：USER/ADMIN、Access/Refresh Token、资源所有权和现场验证顺序
 
 ## 十、前端源码状态
 
-仓库没有 `package.json`、前端锁文件、Vite/Vue 配置或组件源码，只有 `src/main/resources/static` 下已经构建的 JavaScript/CSS bundle 和少量补丁脚本。因此：
-
-- 当前静态页面可由 Spring Boot 直接提供；
-- 无法从本仓库执行 `npm ci` 或得到可复现的前端构建；
-- 不应反编译 bundle 或伪造前端源码工程；
-- 正式发布前应找回原始前端仓库及锁文件，并在 CI 中加入真实前端构建。
+`vs/` 包含正式 Vue 3 / Vite 源码、`package.json` 与 `pnpm-lock.yaml`。使用 `pnpm install --frozen-lockfile`、`pnpm test` 和 `pnpm run build` 可复现生成 `vs/dist`。本地演示由 Nginx `127.0.0.1:8080` 统一提供页面、API 代理和 WebSocket 代理；`src/main/resources/static` 仅作为保留的历史资源，不再由 Spring Boot 8081 对外提供。
 
 ## 十一、配置安全
 
@@ -215,6 +214,6 @@ MySQL、Redis、Python ASR、可观测性、负载冒烟和生产门禁的完整
 - 本机短时冒烟不是生产容量基准，不能外推 QPS 或 P95/P99；
 - 历史 CI 不能证明当前未推送修改已经通过；
 - 完整发布结论必须来自目标版本在目标 Linux、MySQL、Redis、媒体工具和真实外部服务上的实际门禁；
-- 缺少可复现前端源码意味着不能证明完整产品已完成前端构建与发布验证。
+- 本机前后端构建与冒烟通过仍不等于目标生产环境部署验证。
 
 本仓库具备运行、验证和逐步生产化的工程基础，但不宣称已经完成公网部署、真实容量认证或全部外部服务的当前可用性验证。

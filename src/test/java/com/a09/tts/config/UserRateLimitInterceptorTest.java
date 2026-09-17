@@ -1,5 +1,7 @@
 package com.a09.tts.config;
 
+import com.a09.tts.auth.CurrentUser;
+import com.a09.tts.auth.Role;
 import com.a09.tts.security.UserEndpointRateLimiter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -19,15 +21,15 @@ import static org.mockito.Mockito.when;
 
 class UserRateLimitInterceptorTest {
     @Test
-    void usesAuthenticatedUsernameAndReturnsRetryAfter() throws Exception {
+    void usesAuthenticatedUserIdAndReturnsRetryAfter() throws Exception {
         UserEndpointRateLimiter limiter = mock(UserEndpointRateLimiter.class);
         UserRateLimitInterceptor interceptor = new UserRateLimitInterceptor(limiter, new ObjectMapper());
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/tasks/123");
-        request.setAttribute("username", "alice");
+        request.setAttribute(CurrentUser.REQUEST_ATTRIBUTE, new CurrentUser(42, "alice", Role.USER));
         MockHttpServletResponse response = new MockHttpServletResponse();
         HandlerMethod handler = new HandlerMethod(new TestHandler(), TestHandler.class.getMethod("get"));
         String endpoint = "GET:" + TestHandler.class.getName() + "#get";
-        when(limiter.check(eq("alice"), eq(endpoint))).thenReturn(
+        when(limiter.check(eq("42"), eq(endpoint))).thenReturn(
                 new UserEndpointRateLimiter.Decision(false, Duration.ofMillis(2_500), "redis"));
 
         assertFalse(interceptor.preHandle(request, response, handler));
@@ -35,7 +37,7 @@ class UserRateLimitInterceptorTest {
         assertEquals(429, response.getStatus());
         assertEquals("3", response.getHeader("Retry-After"));
         assertTrue(response.getContentAsString().contains("USER_ENDPOINT_RATE_LIMITED"));
-        verify(limiter).check("alice", endpoint);
+        verify(limiter).check("42", endpoint);
     }
 
     @Test

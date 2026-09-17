@@ -1,5 +1,6 @@
 package com.a09.tts.controller;
 
+import com.a09.tts.auth.CurrentUser;
 import com.a09.tts.api.PageResult;
 import com.a09.tts.api.Pagination;
 
@@ -54,7 +55,7 @@ public class VoiceController {
         int pageNumber = Pagination.page(page);
         int pageSize = Pagination.size(size);
         List<Voice> window = voiceService.findVisibleVoices(
-                username(request), Pagination.offset(pageNumber, pageSize), pageSize + 1);
+                CurrentUser.require(request), Pagination.offset(pageNumber, pageSize), pageSize + 1);
         PageResult<Voice> result = PageResult.fromWindow(window, pageNumber, pageSize);
         return ResponseEntity.ok(page == null && size == null ? result.content() : result);
     }
@@ -68,7 +69,7 @@ public class VoiceController {
         int pageNumber = Pagination.page(page);
         int pageSize = Pagination.size(size);
         List<Voice> window = voiceService.findVisibleVoiceByName(
-                name, username(request), Pagination.offset(pageNumber, pageSize), pageSize + 1);
+                name, CurrentUser.require(request), Pagination.offset(pageNumber, pageSize), pageSize + 1);
         PageResult<Voice> result = PageResult.fromWindow(window, pageNumber, pageSize);
         return ResponseEntity.ok(page == null && size == null ? result.content() : result);
     }
@@ -87,10 +88,7 @@ public class VoiceController {
         if (current == null) {
             return ResponseEntity.notFound().build();
         }
-        if (!canManage(current, request)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
-        int res = voiceService.updateVoiceSample(voice);
+        int res = voiceService.updateVoiceSample(voice, CurrentUser.require(request));
         if (res == 1) {
             result.put("code", 200);
             result.put("msg", "声音样本更新成功");
@@ -109,10 +107,7 @@ public class VoiceController {
         if (current == null) {
             return ResponseEntity.notFound().build();
         }
-        if (!canManage(current, request)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
-        int res = voiceService.deleteVoiceById(voiceId);
+        int res = voiceService.deleteVoiceById(voiceId, CurrentUser.require(request));
         if (res == 1) {
             result.put("code", 200);
             result.put("msg", "声音样本删除成功");
@@ -133,20 +128,15 @@ public class VoiceController {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("声音名称不能为空");
         }
-        String owner = String.valueOf(request.getAttribute("username"));
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(voiceService.upload(name, scene, publicVisible, owner, file));
+                .body(voiceService.upload(name, scene, publicVisible, CurrentUser.require(request), file));
     }
 
     @GetMapping("/{voiceId}/audio")
     public ResponseEntity<Resource> preview(@PathVariable int voiceId, HttpServletRequest request) throws Exception {
-        Voice voice = voiceService.findById(voiceId);
+        Voice voice = voiceService.findReadableById(voiceId, CurrentUser.require(request));
         if (voice == null || (voice.getObjectKey() == null && voice.getFilePath() == null)) {
             return ResponseEntity.notFound().build();
-        }
-        String username = String.valueOf(request.getAttribute("username"));
-        if (!Boolean.TRUE.equals(voice.getPublicVisible()) && !username.equals(voice.getOwnerUsername())) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         Resource audio;
         String filename;
@@ -166,7 +156,8 @@ public class VoiceController {
                 audio = resource(Files.newInputStream(path), filename, Files.size(path));
             }
         } catch (IllegalArgumentException exception) {
-            log.warn("拒绝读取上传目录外的声音文件，voiceId={}", voiceId);
+            log.warn("拒绝读取上传目录外的声音文件，voiceId={}, reason={}",
+                    voiceId, exception.getMessage());
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok()
@@ -228,13 +219,4 @@ public class VoiceController {
         };
     }
 
-    private boolean canManage(Voice voice, HttpServletRequest request) {
-        String username = username(request);
-        return "admin".equals(username) || username.equals(voice.getOwnerUsername());
-    }
-
-    private String username(HttpServletRequest request) {
-        Object value = request.getAttribute("username");
-        return value == null ? "anonymous" : value.toString();
-    }
 }

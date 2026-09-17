@@ -3,6 +3,8 @@ package com.a09.tts.service.impl;
 import com.a09.tts.mapper.UserMapper;
 import com.a09.tts.observability.LoginPerformanceMetrics;
 import com.a09.tts.pojo.User;
+import com.a09.tts.auth.Role;
+import com.a09.tts.auth.UserStatus;
 import com.a09.tts.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
@@ -43,10 +45,13 @@ public class UserServiceImpl implements UserService {
      * @return 注册操作影响的行数，成功为 1，失败为 0。
      */
     public int register(User user) {
-        if (user.getPermission() == null) {
-            user.setPermission(false);
+        if (user.getRole() == null) {
+            user.setRole(Role.USER);
         }
-        user.setPassword(passwordEncoder.encode(user.getPassword()));
+        if (user.getStatus() == null) {
+            user.setStatus(UserStatus.ACTIVE);
+        }
+        user.setPasswordHash(passwordEncoder.encode(user.getPasswordHash()));
         return userMapper.register(user);
     }
 
@@ -69,8 +74,9 @@ public class UserServiceImpl implements UserService {
      * @return 密码正确则返回true，否则返回false
      */
     public Boolean login(String username, String password) {
-        String storedPassword = loginPerformanceMetrics.record(LoginPerformanceMetrics.DATABASE,
-                () -> userMapper.login(username));
+        User user = loginPerformanceMetrics.record(LoginPerformanceMetrics.DATABASE,
+                () -> userMapper.findByUsername(username));
+        String storedPassword = user == null ? null : user.getPasswordHash();
         if (storedPassword == null) {
             return false;
         }
@@ -80,7 +86,7 @@ public class UserServiceImpl implements UserService {
         }
         String legacyHash = new com.a09.tts.util.HashUtil().sha256(password);
         if (legacyHash.equals(storedPassword)) {
-            userMapper.updatePassword(username, passwordEncoder.encode(password));
+            userMapper.updatePassword(user.getUserId(), passwordEncoder.encode(password));
             return true;
         }
         return false;

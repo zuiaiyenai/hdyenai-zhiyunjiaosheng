@@ -5,6 +5,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.AccessDeniedException;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -39,6 +40,10 @@ public final class UploadUtils {
                 if (!target.toRealPath().startsWith(root.toRealPath())) {
                     throw new IllegalArgumentException("文件路径超出上传目录");
                 }
+            } catch (AccessDeniedException exception) {
+                if (containsSymbolicLink(root, target)) {
+                    throw new IllegalArgumentException("文件路径超出上传目录");
+                }
             } catch (IOException exception) {
                 throw new IllegalArgumentException("无法校验文件路径", exception);
             }
@@ -70,6 +75,20 @@ public final class UploadUtils {
     private static boolean containsParentSegment(String path) {
         for (String segment : path.split("/")) {
             if ("..".equals(segment)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsSymbolicLink(Path root, Path target) {
+        Path current = root;
+        if (Files.isSymbolicLink(current)) {
+            return true;
+        }
+        for (Path segment : root.relativize(target)) {
+            current = current.resolve(segment);
+            if (Files.isSymbolicLink(current)) {
                 return true;
             }
         }

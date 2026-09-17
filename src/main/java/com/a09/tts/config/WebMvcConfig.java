@@ -8,11 +8,14 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebMvcConfig implements WebMvcConfigurer {
     private final JwtAuthenticationInterceptor authenticationInterceptor;
     private final UserRateLimitInterceptor rateLimitInterceptor;
+    private final AuthorizationInterceptor authorizationInterceptor;
 
     public WebMvcConfig(JwtAuthenticationInterceptor authenticationInterceptor,
-                        UserRateLimitInterceptor rateLimitInterceptor) {
+                        UserRateLimitInterceptor rateLimitInterceptor,
+                        AuthorizationInterceptor authorizationInterceptor) {
         this.authenticationInterceptor = authenticationInterceptor;
         this.rateLimitInterceptor = rateLimitInterceptor;
+        this.authorizationInterceptor = authorizationInterceptor;
     }
 
     @Override
@@ -21,9 +24,12 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .addPathPatterns("/**")
                 .excludePathPatterns(
                         "/", "/index.html", "/login.html", "/favicon.ico", "/error",
-                        "/user/login", "/user/register", "/api/user/**",
+                        "/auth/login", "/auth/register", "/auth/refresh", "/auth/logout",
+                        "/user/login", "/user/register", "/user/refresh", "/user/logout", "/api/user/**",
                         "/actuator/health", "/css/**", "/js/**", "/assets/**",
-                        "/images/**", "/static/**", "/ws/asr/stream");
-        registry.addInterceptor(rateLimitInterceptor).addPathPatterns("/**");
+                        "/images/**", "/static/**", "/ws/asr/stream")
+                .order(1);
+        registry.addInterceptor(rateLimitInterceptor).addPathPatterns("/**").order(2);
+        registry.addInterceptor(authorizationInterceptor).addPathPatterns("/**").order(3);
     }
 }

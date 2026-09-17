@@ -6,9 +6,18 @@ spring:
     url: "${DB_URL:jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:zhiyunjiaos}?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}"
     username: "${DB_USERNAME:root}"
     password: "${DB_PASSWORD:}"
+  data:
+    redis:
+      host: "${REDIS_HOST:127.0.0.1}"
+      port: "${REDIS_PORT:6379}"
+      password: "${REDIS_PASSWORD:}"
+      database: "${REDIS_DATABASE:9}"
 
 jwt:
   secret: "${JWT_SECRET:REPLACE_WITH_A_RANDOM_SECRET_AT_LEAST_32_CHARS}"
+  access-token-expiration-seconds: "${JWT_ACCESS_TOKEN_EXPIRATION_SECONDS:1800}"
+  refresh-token-expiration-seconds: "${JWT_REFRESH_TOKEN_EXPIRATION_SECONDS:604800}"
+  refresh-cookie-secure: false
 
 security:
   auth:
@@ -16,12 +25,19 @@ security:
 
 app:
   redis:
-    enabled: false
+    enabled: true
+  security:
+    refresh-rate-limit:
+      enabled: "${REFRESH_RATE_LIMIT_ENABLED:true}"
+      ip-max-requests: "${REFRESH_RATE_LIMIT_IP_MAX_REQUESTS:60}"
+      token-max-requests: "${REFRESH_RATE_LIMIT_TOKEN_MAX_REQUESTS:10}"
+      window: "${REFRESH_RATE_LIMIT_WINDOW:1m}"
+      fallback-max-entries: "${REFRESH_RATE_LIMIT_FALLBACK_MAX_ENTRIES:10000}"
 
 management:
   health:
     redis:
-      enabled: false
+      enabled: true
 
 moonshot:
   api:

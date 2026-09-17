@@ -11,6 +11,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.NoHandlerFoundException;
 
 import java.time.Instant;
 import java.io.IOException;
@@ -20,6 +21,12 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(AuthenticationException.class)
+    ResponseEntity<ApiError> authentication(AuthenticationException exception) {
+        return ResponseEntity.status(exception.status())
+                .body(ApiError.of(exception.status().value(), exception.errorCode(), exception.getMessage()));
+    }
 
     @ExceptionHandler({IllegalArgumentException.class, MissingServletRequestParameterException.class,
             ConstraintViolationException.class})
@@ -48,6 +55,12 @@ public class GlobalExceptionHandler {
     ResponseEntity<ApiError> notFound(ResourceNotFoundException exception) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(ApiError.of(404, "RESOURCE_NOT_FOUND", exception.getMessage()));
+    }
+
+    @ExceptionHandler(NoHandlerFoundException.class)
+    ResponseEntity<ApiError> noHandler(NoHandlerFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiError.of(404, "API_NOT_FOUND", "请求的资源不存在"));
     }
 
     @ExceptionHandler(ConflictException.class)

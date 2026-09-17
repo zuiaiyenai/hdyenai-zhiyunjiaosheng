@@ -31,7 +31,10 @@ class MultiInstanceDeploymentConfigTest {
                 "TASK_WORKER_COUNT", "TASK_PER_USER_CONCURRENCY",
                 "TASK_GLOBAL_QUEUE_LIMIT", "TASK_ADMISSION_RETRY_AFTER",
                 "ENDPOINT_RATE_LIMIT_ENABLED", "ENDPOINT_RATE_LIMIT_MAX_REQUESTS",
-                "ENDPOINT_RATE_LIMIT_WINDOW", "ENDPOINT_RATE_LIMIT_FALLBACK_MAX_ENTRIES")) {
+                "ENDPOINT_RATE_LIMIT_WINDOW", "ENDPOINT_RATE_LIMIT_FALLBACK_MAX_ENTRIES",
+                "REFRESH_RATE_LIMIT_ENABLED", "REFRESH_RATE_LIMIT_IP_MAX_REQUESTS",
+                "REFRESH_RATE_LIMIT_TOKEN_MAX_REQUESTS", "REFRESH_RATE_LIMIT_WINDOW",
+                "REFRESH_RATE_LIMIT_FALLBACK_MAX_ENTRIES")) {
             assertTrue(firstEnvironment.containsKey(property), property + " missing");
             assertEquals(firstEnvironment.get(property), secondEnvironment.get(property), property);
         }
@@ -57,11 +60,14 @@ class MultiInstanceDeploymentConfigTest {
         assertTrue(nginx.contains("proxy_pass http://backend_cluster/;"));
         assertTrue(nginx.contains("location /ws/"));
         String webSocketLocation = nginx.substring(
-                nginx.indexOf("location /ws/"), nginx.indexOf("location ~*", nginx.indexOf("location /ws/")));
+                nginx.indexOf("location /ws/"), nginx.indexOf("location = /index.html", nginx.indexOf("location /ws/")));
         assertTrue(webSocketLocation.contains("proxy_set_header Origin $backend_origin;"));
         assertTrue(webSocketLocation.contains("proxy_set_header Upgrade $http_upgrade;"));
+        assertTrue(nginx.contains("root ../../vs/dist;"));
+        assertTrue(nginx.contains("location /assets/"));
         assertFalse(nginx.contains("ip_hash;"));
         assertFalse(nginx.contains("proxy_pass http://127.0.0.1:8081"));
+        assertFalse(nginx.contains("feature-complete legacy UI"));
     }
 
     @Test

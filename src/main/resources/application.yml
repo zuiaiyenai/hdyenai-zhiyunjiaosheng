@@ -1,6 +1,10 @@
 spring:
   application:
     name: tts
+  web:
+    resources:
+      add-mappings: false
+      static-locations: classpath:/api-only/
   mvc:
     async:
       request-timeout: "30m"
@@ -94,6 +98,12 @@ app:
       max-requests: "${ENDPOINT_RATE_LIMIT_MAX_REQUESTS:120}"
       window: "${ENDPOINT_RATE_LIMIT_WINDOW:1m}"
       fallback-max-entries: "${ENDPOINT_RATE_LIMIT_FALLBACK_MAX_ENTRIES:10000}"
+    refresh-rate-limit:
+      enabled: "${REFRESH_RATE_LIMIT_ENABLED:true}"
+      ip-max-requests: "${REFRESH_RATE_LIMIT_IP_MAX_REQUESTS:60}"
+      token-max-requests: "${REFRESH_RATE_LIMIT_TOKEN_MAX_REQUESTS:10}"
+      window: "${REFRESH_RATE_LIMIT_WINDOW:1m}"
+      fallback-max-entries: "${REFRESH_RATE_LIMIT_FALLBACK_MAX_ENTRIES:10000}"
     trusted-proxies: "${TRUSTED_PROXIES:127.0.0.1,::1}"
   upload:
     audio-max-size: "${UPLOAD_AUDIO_MAX_SIZE:20MB}"
@@ -122,7 +132,10 @@ app:
 
 jwt:
   secret: "${JWT_SECRET}"
-  expiration-seconds: "${JWT_EXPIRATION_SECONDS:7200}"
+  access-token-expiration-seconds: "${JWT_ACCESS_TOKEN_EXPIRATION_SECONDS:1800}"
+  refresh-token-expiration-seconds: "${JWT_REFRESH_TOKEN_EXPIRATION_SECONDS:604800}"
+  refresh-cookie-name: "${JWT_REFRESH_COOKIE_NAME:refresh_token}"
+  refresh-cookie-secure: "${JWT_REFRESH_COOKIE_SECURE:false}"
 
 security:
   auth:

@@ -12,3 +12,7 @@ management:
 
 jwt:
   secret: "${JWT_SECRET:development-only-secret-change-before-deploying}"
+  access-token-expiration-seconds: "${JWT_ACCESS_TOKEN_EXPIRATION_SECONDS:1800}"
+  refresh-token-expiration-seconds: "${JWT_REFRESH_TOKEN_EXPIRATION_SECONDS:604800}"
+  refresh-cookie-name: "${JWT_REFRESH_COOKIE_NAME:refresh_token}"
+  refresh-cookie-secure: "${JWT_REFRESH_COOKIE_SECURE:false}"
