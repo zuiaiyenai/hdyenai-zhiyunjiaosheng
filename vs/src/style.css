@@ -103,14 +103,19 @@ button:disabled {
 .topbar nav {
   display: flex;
   flex: 1;
-  justify-content: center;
+  justify-content: flex-start;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+
+.topbar nav::-webkit-scrollbar { display: none; }
 
 .nav-btn {
   position: relative;
-  min-width: 76px;
-  padding: 0 17px;
+  flex: none;
+  min-width: 68px;
+  padding: 0 12px;
   border: 0;
   color: white;
   background: transparent;
@@ -127,9 +132,9 @@ button:disabled {
 
 .nav-btn.active::after {
   position: absolute;
-  right: 17px;
+  right: 12px;
   bottom: 0;
-  left: 17px;
+  left: 12px;
   height: 3px;
   border-radius: 3px 3px 0 0;
   background: white;
@@ -1221,6 +1226,29 @@ main {
   margin: 0;
   color: #244b65;
   font-size: 21px;
+}
+
+.login-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 18px 0 12px;
+  padding: 4px;
+  border-radius: 9px;
+  background: #edf4f8;
+}
+
+.login-tabs button {
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.login-tabs button.active {
+  color: #176a9a;
+  background: white;
+  box-shadow: 0 2px 8px rgba(32, 75, 104, .1);
 }
 
 .login-intro {

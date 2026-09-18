@@ -51,6 +51,7 @@ const pptFile = ref(null)
 const pptResult = ref('对话与总结内容')
 const videoFile = ref(null)
 const videoUrl = ref('')
+const subtitleResult = ref('字幕与识别文本将在这里显示')
 const speakingText = ref('')
 const speakingFile = ref(null)
 const speakingResult = ref('评测后展示流利度、发音和准确度')
@@ -63,6 +64,7 @@ const asrTask = useAsyncTask()
 const noteTask = useAsyncTask()
 const pptTask = useAsyncTask()
 const videoTask = useAsyncTask()
+const subtitleTask = useAsyncTask()
 const speakingTask = useAsyncTask()
 const connected = computed(() => Boolean(connection.token))
 const workingLabel = computed(() => ({
@@ -109,6 +111,7 @@ function selectPage(next) {
   if (next === 'tasks' && connected.value) taskCenter.value?.refresh()
   if (next === 'courseware' && connected.value) coursewareWorkspace.value?.refresh()
   if (next === 'providers' && connected.value) speechProviders.value?.refresh()
+  if (next === 'speaking' && connected.value) loadSpeakingExample()
 }
 async function logout() {
   await logoutSession()
@@ -404,6 +407,21 @@ async function processVideo() {
   taskCenter.value?.refresh(false)
   notify('视频处理完成')
 }
+async function extractVideoSubtitles() {
+  if (!videoFile.value) throw new Error('请选择视频')
+  const outcome = await subtitleTask.submit('/video_voice_swap/subtitles', { method: 'POST', body: multipart([['video', videoFile.value]]) })
+  const data = resultValue(requireSuccessfulTask(outcome, '视频字幕提取'), 'json')
+  subtitleResult.value = `识别文本：${data.transcript || ''}\n\n字幕：\n${data.subtitles || ''}\n\n时长：${data.durationSeconds ?? '—'} 秒 · 时间轴来源：${data.timingSource || '—'}`
+  taskCenter.value?.refresh(false)
+}
+async function loadSpeakingExample() {
+  try {
+    const data = await request('/speaking_practice/example')
+    if (!speakingText.value.trim()) speakingText.value = data.example_text || ''
+  } catch (error) {
+    notify(error.message, true)
+  }
+}
 async function evaluate() {
   if (!speakingFile.value || !speakingText.value.trim()) throw new Error('请填写参考文本并上传录音')
   const outcome = await speakingTask.submit('/speaking_practice/evaluate', { method: 'POST', body: multipart([
@@ -538,7 +556,7 @@ onBeforeUnmount(stopVoicePreview)
 
     <section v-show="page === 'teacher'" class="page two">
       <article class="panel"><h2 class="panel-title"><span>PPT 课件总结</span><small>提取内容并生成教学摘要</small></h2><div class="panel-body"><label class="drop"><span class="upload-icon">↑</span><b>{{ pptFile?.name || '上传 PPT / PPTX' }}</b><small>支持 PowerPoint 课件</small><input type="file" accept=".ppt,.pptx" @change="pptFile = fileFrom($event)"></label><div class="actions"><button class="primary" :disabled="working === 'ppt'" @click="run('ppt', () => handlePpt(false))">{{ working === 'ppt' ? '生成中…' : '生成总结' }}</button><button class="secondary" :disabled="working === 'ppt-read'" @click="run('ppt-read', () => handlePpt(true))">{{ working === 'ppt-read' ? '提取中…' : '提取文本' }}</button></div><AsyncTaskStatus :task="pptTask.task.value" :polling="pptTask.polling.value" :error="pptTask.error.value" @cancel="cancelAsync(pptTask)" /><pre class="result">{{ pptResult }}</pre></div></article>
-      <article class="panel"><h2 class="panel-title"><span>视频换声</span><small>上传视频并替换目标音色</small></h2><div class="panel-body"><label class="drop compact-drop"><span class="upload-icon">↑</span><b>{{ videoFile?.name || '选择视频文件' }}</b><input type="file" accept="video/*" @change="onVideo"></label><video :src="videoUrl" class="video" controls></video><div class="actions"><button class="primary" :disabled="working === 'video'" @click="run('video', processVideo)">{{ working === 'video' ? '处理中…' : '开始处理' }}</button></div><AsyncTaskStatus :task="videoTask.task.value" :polling="videoTask.polling.value" :error="videoTask.error.value" @cancel="cancelAsync(videoTask)" /></div></article>
+      <article class="panel"><h2 class="panel-title"><span>视频换声</span><small>上传视频并替换目标音色</small></h2><div class="panel-body"><label class="drop compact-drop"><span class="upload-icon">↑</span><b>{{ videoFile?.name || '选择视频文件' }}</b><input type="file" accept="video/*" @change="onVideo"></label><video :src="videoUrl" class="video" controls></video><div class="actions"><button class="primary" :disabled="working === 'video'" @click="run('video', processVideo)">{{ working === 'video' ? '处理中…' : '开始处理' }}</button><button class="secondary" :disabled="working === 'subtitles'" @click="run('subtitles', extractVideoSubtitles)">提取字幕</button></div><AsyncTaskStatus :task="videoTask.task.value" :polling="videoTask.polling.value" :error="videoTask.error.value" @cancel="cancelAsync(videoTask)" /><AsyncTaskStatus :task="subtitleTask.task.value" :polling="subtitleTask.polling.value" :error="subtitleTask.error.value" @cancel="cancelAsync(subtitleTask)" /><pre class="result">{{ subtitleResult }}</pre></div></article>
     </section>
 
     <section v-show="page === 'speaking'" class="page">

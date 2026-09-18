@@ -116,3 +116,38 @@ WebSocket 必须在连接后 5 秒内用 Access Token 鉴权，只支持中文�
 4. 课件任务完成后刷新 `ProjectView`，而不是调用不支持课件类型的 `/api/tasks/{id}/result`。
 5. 情景对话可以完成后端现有“预设多轮推进”闭环，但自由输入/AI 基于输入回复与显式结束接口属于 `BACKEND GAP`。
 6. 课件项目删除/改名属于 `BACKEND GAP`。运维 `/actuator`、Prometheus、readiness/liveness 不进入普通用户前端。
+
+## Phase 7 最终覆盖结论
+
+下表是完成 Phase 2–7 后的最终状态。`PASS` 表示已通过自动测试或浏览器响应桩闭环；依赖本机后端、数据库、GPT-SoVITS、FunASR、阿里云、Moonshot 或 FFmpeg 的真实处理结果仍单独标记，不把前端桩验证当成外部服务证明。
+
+| 能力 | 后端 | 前端 | 闭环 | 验证 |
+| --- | --- | --- | --- | --- |
+| 注册 / 登录 / Refresh Token / 注销 | YES | YES | COMPLETE | PASS（浏览器 + auth 3 项回归） |
+| 角色显示 | YES | YES | COMPLETE | PASS（浏览器） |
+| 音色列表 / 搜索 / 试听 | YES | YES | COMPLETE | PASS（既有浏览器桩验证） |
+| 音色上传 / 修改元数据 / 删除 | YES | YES | COMPLETE | PASS（既有浏览器桩验证） |
+| 普通流式 TTS | YES | YES | COMPLETE | BUILD PASS；真实 GPT-SoVITS NOT VERIFIED |
+| 任务列表 / 详情 / 取消 / 结果 | YES | YES | COMPLETE | PASS（service 测试 + 浏览器） |
+| ASR 上传 → task → JSON 结果 | YES | YES | COMPLETE | PASS（浏览器完整请求链）；真实 FunASR NOT VERIFIED |
+| 口语评测 → task → 评分与建议 | YES | YES | COMPLETE | PASS（结果解析测试）；真实 FunASR NOT VERIFIED |
+| 语音笔记 → task → 结果 → 列表 | YES | YES | COMPLETE | PASS（统一任务测试）；真实 FunASR NOT VERIFIED |
+| 课件摘要 → task → 文本 | YES | YES | COMPLETE | PASS（统一任务测试）；真实 Moonshot NOT VERIFIED |
+| 视频字幕 → task → JSON 结果 | YES | YES | COMPLETE | BUILD PASS；真实 FunASR/FFmpeg NOT VERIFIED |
+| 视频换声 → task → MP4 预览/下载 | YES | YES | COMPLETE | PASS（结果类型测试）；真实媒体链 NOT VERIFIED |
+| 本地声音克隆 → task → WAV | YES | YES | COMPLETE | PASS（结果类型测试）；真实 GPT-SoVITS NOT VERIFIED |
+| 课件项目列表 / 创建 / 详情 | YES | YES | COMPLETE | PASS（接口测试）；真实课件处理 NOT VERIFIED |
+| 讲稿编辑 / AI 优化 | YES | YES | COMPLETE | PASS（接口测试）；真实 Moonshot NOT VERIFIED |
+| 课件音频 / 形象 / 视频 / 成果下载 | YES | YES | COMPLETE | PASS（接口测试）；真实 TTS/FFmpeg NOT VERIFIED |
+| 课件项目删除 / 改名 | NO | NO | BACKEND GAP | Controller 无接口 |
+| 方言音色目录 / 普通合成 / 流式合成 | YES | YES | COMPLETE | PASS（接口与流读取测试）；真实阿里云 NOT VERIFIED |
+| Provider 能力状态 | YES | YES | COMPLETE | PASS（浏览器） |
+| 阿里云声音复刻 / MP3 合成 | YES | YES | COMPLETE | PASS（接口测试）；真实阿里云 NOT VERIFIED |
+| 情景场景 / 开始 / 多轮推进 | YES | YES | COMPLETE | PASS（接口测试 + 浏览器） |
+| 自由文本驱动 AI 对话 / 显式结束 | NO | NO | BACKEND GAP | Controller 无接口 |
+| WebSocket 实时 ASR | YES | YES | COMPLETE | PASS（协议/PCM 测试 + 页面）；麦克风与真实阿里云 NOT VERIFIED |
+| 口语历史报告 | YES | YES | PARTIAL | 当前页读取；未做完整分页工作台 |
+| `/auth/me` / `/admin/auth/me` 独立资料页 | YES | NO | NOT EXPOSED | 登录/刷新响应已满足当前 Header 身份显示 |
+| Actuator / Prometheus / readiness / liveness | YES | NO | NOT EXPOSED | 按要求不进入普通用户页面 |
+
+最终前端自动测试：`20/20 PASS`。生产构建：`PASS`。隔离浏览器覆盖 12 个导航页，桌面和 390 px 均无页面级横向溢出；干净页面 console 新增错误为 0。浏览器还验证了 `/auth/register → /auth/login → /auth/logout`，以及 `/asr/transcribe → /api/tasks/{id} → /api/tasks/{id}/result` 的完整前端链路。
