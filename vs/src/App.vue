@@ -2,12 +2,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppHeader from './components/AppHeader.vue'
 import LoginModal from './components/LoginModal.vue'
+import CoursewareWorkspace from './components/courseware/CoursewareWorkspace.vue'
 import AsyncTaskStatus from './components/tasks/AsyncTaskStatus.vue'
 import TaskCenter from './components/tasks/TaskCenter.vue'
 import { useAsyncTask } from './composables/useAsyncTask'
 import { connection, logout as logoutSession, multipart, request, restoreSession, streamRequest } from './services/api'
 import { formatAsrResult, formatSpeakingEvaluation, formatVoiceNote, requireSuccessfulTask, resultValue } from './services/taskResults'
 import './tasks.css'
+import './courseware.css'
 
 const page = ref('home')
 const loginOpen = ref(true)
@@ -51,6 +53,7 @@ const speakingFile = ref(null)
 const speakingResult = ref('评测后展示流利度、发音和准确度')
 const scores = ref([76, 79, 82, 78, 85, 88, 86])
 const taskCenter = ref(null)
+const coursewareWorkspace = ref(null)
 const cloneTask = useAsyncTask()
 const asrTask = useAsyncTask()
 const noteTask = useAsyncTask()
@@ -105,6 +108,7 @@ function selectPage(next) {
   if (next === 'report') loadReport()
   if (next === 'voices' && connected.value) loadVoices()
   if (next === 'tasks' && connected.value) taskCenter.value?.refresh()
+  if (next === 'courseware' && connected.value) coursewareWorkspace.value?.refresh()
 }
 async function logout() {
   await logoutSession()
@@ -553,6 +557,7 @@ onBeforeUnmount(stopVoicePreview)
       <article class="panel mt"><h2 class="panel-title">专项表现</h2><div class="metrics"><p><span>平均流利度</span><b>82 分</b></p><p><span>发音准确度</span><b>87%</b></p><p><span>完成练习</span><b>{{ scores.length }} 次</b></p><p><span>提升建议</span><b>加强重音与句尾语调</b></p></div></article>
     </section>
 
+    <CoursewareWorkspace ref="coursewareWorkspace" v-show="page === 'courseware'" :connected="connected" :voices="voiceLibrary" @notify="notify" />
     <TaskCenter ref="taskCenter" v-show="page === 'tasks'" :connected="connected" @notify="notify" />
   </main>
   <LoginModal :open="loginOpen" @close="loginOpen = false" @success="onLoginSuccess" @message="notify" />

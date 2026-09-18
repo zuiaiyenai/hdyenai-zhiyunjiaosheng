@@ -13,6 +13,7 @@ const nav = [
   ['clone', '声音克隆'],
   ['assist', '语音辅助'],
   ['teacher', '教师辅助工具'],
+  ['courseware', '课件工作台'],
   ['speaking', '口语练习'],
   ['tasks', '任务中心'],
   ['report', '学习报告']
