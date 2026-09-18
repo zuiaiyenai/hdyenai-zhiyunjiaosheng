@@ -20,13 +20,14 @@ const nav = [
 
 <template>
   <header class="topbar">
-    <div class="brand"><span class="brand-mark">◖◗</span><span>智韵教声</span></div>
-    <nav>
+    <div class="brand"><span class="brand-mark">声</span><span class="brand-copy"><b>智韵教声</b><small>AI 语音教学工作台</small></span></div>
+    <nav aria-label="主导航">
       <button v-for="[id, label] in nav" :key="id" class="nav-btn" :class="{ active: page === id }" @click="$emit('navigate', id)">{{ label }}</button>
     </nav>
-    <button class="user" @click="$emit(connected ? 'logout' : 'login')">
-      <span>{{ connected ? '● 服务已连接' : '● 预览模式' }}</span>
-      <span class="avatar">👩‍🏫</span><span>{{ username }}<small v-if="role"> · {{ role }}</small></span>
+    <button class="user" :title="connected ? '点击退出登录' : '点击登录'" @click="$emit(connected ? 'logout' : 'login')">
+      <span class="connection-state" :class="{ online: connected }"><i></i>{{ connected ? '服务已连接' : '预览模式' }}</span>
+      <span class="avatar">师</span>
+      <span class="user-copy"><b>{{ username }}</b><small>{{ role || '访客' }} · {{ connected ? '退出' : '登录' }}</small></span>
     </button>
   </header>
 </template>

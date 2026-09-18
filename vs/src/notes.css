@@ -1,7 +1,7 @@
 .notes-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 22px;
+  gap: 18px;
 }
 
 .compact-drop {
@@ -9,10 +9,11 @@
 }
 
 .note-list {
-  margin-top: 10px;
+  margin-top: 12px;
+  overflow: hidden;
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: 6px;
 }
 
 .note-list p {
@@ -24,6 +25,10 @@
   border-bottom: 1px solid var(--line);
 }
 
+.note-list p:last-child {
+  border-bottom: 0;
+}
+
 .note-list span {
   color: #6f8594;
 }
@@ -31,8 +36,13 @@
 .stream-status {
   align-self: center;
   margin-right: auto;
+  padding: 6px 9px;
+  border: 1px solid #c8e1ee;
+  border-radius: 13px;
+  background: #eef8fd;
   color: #42677d;
-  font-size: 12px;
+  font-size: 10px;
+  font-weight: 700;
 }
 
 .download {
@@ -46,7 +56,7 @@
   width: 100%;
   margin-top: 16px;
   border: 1px solid #ffffff66;
-  border-radius: 4px;
+  border-radius: 5px;
   padding: 9px;
   color: white;
   background: #ffffff1c;
@@ -55,7 +65,7 @@
 .field-help {
   margin: 10px 0 14px;
   color: #e4f4ff;
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.6;
 }
 
@@ -69,8 +79,6 @@
 
 .empty-hint {
   margin: 10px 0 0;
-  color: #718899;
-  font-size: 13px;
 }
 
 @media (max-width: 900px) {
