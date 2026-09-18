@@ -11,6 +11,7 @@ const nav = [
   ['home', '首页'],
   ['voices', '文本转语音'],
   ['clone', '声音克隆'],
+  ['providers', '方言与复刻'],
   ['assist', '语音辅助'],
   ['teacher', '教师辅助工具'],
   ['courseware', '课件工作台'],

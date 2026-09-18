@@ -1,0 +1,32 @@
+.provider-workspace { display: grid; gap: 18px; }
+.mode-tabs { display: inline-flex; width: fit-content; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.mode-tabs button { width: auto; padding: 9px 16px; border: 0; background: transparent; color: var(--muted); }
+.mode-tabs button.active { background: var(--primary); color: #fff; }
+.provider-status { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 15px 18px; }
+.provider-status > div { display: grid; grid-template-columns: auto auto; align-items: center; gap: 2px 8px; }
+.provider-status small { grid-column: 2; color: var(--muted); }
+.provider-dot.off { background: #b8bec8; box-shadow: 0 0 0 4px #edf0f4; }
+.provider-layout { display: grid; grid-template-columns: minmax(300px, .8fr) minmax(0, 1.2fr); align-items: start; gap: 18px; }
+.dialect-catalog .panel-body { display: grid; gap: 18px; max-height: 620px; overflow: auto; }
+.dialect-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dialect-group h3 { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; }
+.dialect-group button { display: grid; gap: 3px; padding: 11px; border: 1px solid var(--line); background: #fff; color: var(--ink); text-align: left; }
+.dialect-group button.active { border-color: var(--primary); background: #f2f4ff; }
+.dialect-group small { color: var(--muted); }
+.stream-note { min-height: 20px; color: var(--muted); font-size: 13px; }
+.provider-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.provider-card { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 5px 10px; padding: 18px; }
+.provider-card h3, .provider-card b, .provider-card small { grid-column: 2; margin: 0; }
+.provider-card small { color: var(--muted); overflow-wrap: anywhere; }
+.clone-provider-panel { max-width: 860px; width: 100%; }
+.provider-form { display: grid; gap: 14px; }
+.provider-form label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; font-weight: 700; }
+.provider-form button { width: fit-content; }
+
+@media (max-width: 800px) {
+  .provider-layout, .provider-cards { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .mode-tabs { display: grid; width: 100%; }
+  .dialect-group { grid-template-columns: 1fr; }
+}
