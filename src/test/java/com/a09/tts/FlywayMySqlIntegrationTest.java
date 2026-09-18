@@ -55,8 +55,13 @@ class FlywayMySqlIntegrationTest {
                                 + "WHERE table_schema = DATABASE() "
                                 + "AND table_name IN ('user', 'voice', 'speaking_history')",
                         Integer.class));
-                assertEquals(14, jdbc.queryForObject(
+                assertEquals(15, jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
+                assertEquals(1, jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM information_schema.columns "
+                                + "WHERE table_schema = DATABASE() "
+                                + "AND table_name = 'user' AND column_name = 'phone'",
+                        Integer.class));
 
                 AuthenticationService authentication = first.getBean(AuthenticationService.class);
                 var registration = authentication.register(
@@ -125,7 +130,7 @@ class FlywayMySqlIntegrationTest {
                 assertEquals(1, jdbc.queryForObject(
                         "SELECT COUNT(*) FROM speaking_history WHERE session_id = 'phase2-session'",
                         Integer.class));
-                assertEquals(14, jdbc.queryForObject(
+                assertEquals(15, jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
             }
         } finally {
@@ -167,7 +172,7 @@ class FlywayMySqlIntegrationTest {
             assertEquals(1, jdbc.queryForObject(
                     "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() " +
                             "AND table_name = 'refresh_token'", Integer.class));
-            assertEquals(14, jdbc.queryForObject(
+            assertEquals(15, jdbc.queryForObject(
                     "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
         } finally {
             cleaner.clean();
@@ -217,7 +222,7 @@ class FlywayMySqlIntegrationTest {
                                     "WHERE table_schema = DATABASE() AND table_name = 'refresh_token' " +
                                     "AND column_name = 'expires_at'", String.class)
                     .contains("on update"));
-            assertEquals(14, jdbc.queryForObject(
+            assertEquals(15, jdbc.queryForObject(
                     "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
         } finally {
             cleaner.clean();

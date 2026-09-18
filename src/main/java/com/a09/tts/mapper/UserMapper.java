@@ -24,8 +24,8 @@ public interface UserMapper {
      * @param user
      * @return 注册操作影响的行数，成功为 1，失败为 0。
      */
-    @Insert("INSERT INTO user(username, password, permission, role, status) " +
-            "VALUES (#{username}, #{passwordHash}, FALSE, #{role}, #{status})")
+    @Insert("INSERT INTO user(username, phone, password, permission, role, status) " +
+            "VALUES (#{username}, #{phone}, #{passwordHash}, FALSE, #{role}, #{status})")
     @org.apache.ibatis.annotations.Options(useGeneratedKeys = true, keyProperty = "userId")
     public int register(User user);
 
@@ -35,13 +35,17 @@ public interface UserMapper {
      * @param username
      * @return 指定用户名的实体类
      */
-    @Select("SELECT user_id, username, password AS password_hash, role, status, created_at, updated_at " +
+    @Select("SELECT user_id, username, phone, password AS password_hash, role, status, created_at, updated_at " +
             "FROM user WHERE username = #{username}")
     public User findByUsername(String username);
 
-    @Select("SELECT user_id, username, password AS password_hash, role, status, created_at, updated_at " +
+    @Select("SELECT user_id, username, phone, password AS password_hash, role, status, created_at, updated_at " +
             "FROM user WHERE user_id = #{userId}")
     User findById(Integer userId);
+
+    @Select("SELECT user_id, username, phone, password AS password_hash, role, status, created_at, updated_at " +
+            "FROM user WHERE phone = #{phone}")
+    User findByPhone(String phone);
 
     /**
      * 用于用户登录

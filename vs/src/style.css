@@ -1230,7 +1230,7 @@ main {
 
 .login-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   margin: 18px 0 12px;
   padding: 4px;
@@ -1273,6 +1273,25 @@ main {
   border-radius: 5px;
   color: var(--ink);
   background: #fbfdfe;
+}
+
+.phone-code-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  align-items: end;
+  gap: 9px;
+}
+
+.phone-code-row .secondary {
+  min-height: 41px;
+}
+
+.mock-code-hint {
+  display: block;
+  margin-top: 8px;
+  color: #7893a2;
+  font-size: 10px;
+  line-height: 1.55;
 }
 
 .login-submit {
@@ -1498,6 +1517,10 @@ main {
 
   .heading-status {
     flex-wrap: wrap;
+  }
+
+  .phone-code-row {
+    grid-template-columns: 1fr;
   }
 
   .panel-title {

@@ -30,6 +30,7 @@ class AuthenticationServiceTest {
     private final TestUsers users = new TestUsers();
     private final TestRefreshTokenStore refreshTokens = new TestRefreshTokenStore();
     private final LoginRateLimiter limiter = mock(LoginRateLimiter.class);
+    private final PhoneVerificationCodeService phoneCodes = mock(PhoneVerificationCodeService.class);
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
     private final JwtUtil jwtUtil = new JwtUtil();
     private AuthenticationService service;
@@ -40,7 +41,7 @@ class AuthenticationServiceTest {
         ReflectionTestUtils.setField(jwtUtil, "secretKey", "test-secret-that-is-at-least-32-characters");
         ReflectionTestUtils.setField(jwtUtil, "expirationSeconds", 1800L);
         service = new AuthenticationService(users, refreshTokens, encoder,
-                passwordPolicy, limiter, jwtUtil, 604800L);
+                passwordPolicy, limiter, phoneCodes, jwtUtil, 604800L);
     }
 
     @Test
@@ -177,6 +178,50 @@ class AuthenticationServiceTest {
                 () -> service.refresh(login.rawRefreshToken())).errorCode());
     }
 
+    @Test
+    void phoneCodeLoginRegistersOnFirstUseAndReusesAccount() {
+        String phone = "13800138000";
+        when(phoneCodes.normalizeAndValidate(phone)).thenReturn(phone);
+        when(phoneCodes.verifyAndConsume(phone, "123456")).thenReturn(true);
+
+        AuthenticationService.TokenPair first = service.loginWithPhone(
+                new PhoneLoginRequest(phone, "123456"), "127.0.0.1");
+        AuthenticationService.TokenPair second = service.loginWithPhone(
+                new PhoneLoginRequest(phone, "123456"), "127.0.0.1");
+
+        User created = users.findByPhone(phone).orElseThrow();
+        assertEquals(Role.USER, created.getRole());
+        assertEquals(created.getUserId(), first.response().userId());
+        assertEquals(created.getUserId(), second.response().userId());
+        assertTrue(created.getUsername().startsWith("手机用户8000_"));
+    }
+
+    @Test
+    void wrongPhoneCodeCountsAsLoginFailure() {
+        String phone = "13800138000";
+        when(phoneCodes.normalizeAndValidate(phone)).thenReturn(phone);
+        when(phoneCodes.verifyAndConsume(phone, "000000")).thenReturn(false);
+
+        AuthenticationException error = assertThrows(AuthenticationException.class,
+                () -> service.loginWithPhone(
+                        new PhoneLoginRequest(phone, "000000"), "127.0.0.1"));
+
+        assertEquals("PHONE_CODE_INVALID", error.errorCode());
+        verify(limiter).recordFailure("127.0.0.1");
+    }
+
+    @Test
+    void sendPhoneCodeReturnsTheMockCodeForDemo() {
+        when(phoneCodes.issue("13800138000"))
+                .thenReturn(new PhoneVerificationCodeService.IssuedCode("123456", 120));
+
+        PhoneCodeResponse response = service.sendPhoneCode(
+                new PhoneCodeRequest("13800138000"));
+
+        assertEquals("123456", response.mockCode());
+        assertEquals(120, response.expiresInSeconds());
+    }
+
     private User addUser(String username, String password, Role role) {
         return users.create(new User(username, encoder.encode(password), role, UserStatus.ACTIVE));
     }
@@ -185,15 +230,21 @@ class AuthenticationServiceTest {
         private final AtomicInteger ids = new AtomicInteger();
         private final Map<Integer, User> byId = new ConcurrentHashMap<>();
         private final Map<String, User> byName = new ConcurrentHashMap<>();
+        private final Map<String, User> byPhone = new ConcurrentHashMap<>();
         private int lookupCount;
 
         public Optional<User> findByUsername(String username) {
             lookupCount++;
             return Optional.ofNullable(byName.get(username));
         }
+        public Optional<User> findByPhone(String phone) { return Optional.ofNullable(byPhone.get(phone)); }
         public Optional<User> findById(Integer userId) { return Optional.ofNullable(byId.get(userId)); }
         public User create(User user) {
             if (byName.putIfAbsent(user.getUsername(), user) != null) {
+                throw new IllegalStateException("duplicate");
+            }
+            if (user.getPhone() != null && byPhone.putIfAbsent(user.getPhone(), user) != null) {
+                byName.remove(user.getUsername(), user);
                 throw new IllegalStateException("duplicate");
             }
             user.setUserId(ids.incrementAndGet());

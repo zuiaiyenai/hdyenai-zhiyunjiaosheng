@@ -3,6 +3,9 @@ package com.a09.tts.controller;
 import com.a09.tts.auth.AuthenticationService;
 import com.a09.tts.auth.AuthResponse;
 import com.a09.tts.auth.LoginRequest;
+import com.a09.tts.auth.PhoneCodeRequest;
+import com.a09.tts.auth.PhoneCodeResponse;
+import com.a09.tts.auth.PhoneLoginRequest;
 import com.a09.tts.auth.RegisterRequest;
 import com.a09.tts.auth.Role;
 import com.a09.tts.security.ClientIpResolver;
@@ -53,6 +56,31 @@ class AuthenticationControllerTest {
         assertTrue(cookie.contains("SameSite=Strict"));
         assertTrue(cookie.contains("Path=/"));
         assertFalse(response.getBody().toString().contains("refresh-secret"));
+    }
+
+    @Test
+    void phoneLoginReturnsTheSameSecureTokenContract() {
+        PhoneLoginRequest login = new PhoneLoginRequest("13800138000", "123456");
+        MockHttpServletRequest servletRequest = new MockHttpServletRequest();
+        when(ipResolver.resolve(servletRequest)).thenReturn("127.0.0.1");
+        when(service.loginWithPhone(login, "127.0.0.1"))
+                .thenReturn(pair("phone-access", "phone-refresh"));
+
+        var response = controller.loginWithPhone(login, servletRequest);
+
+        assertTrue(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)
+                .contains("refresh_token=phone-refresh"));
+        assertTrue(response.getBody().accessToken().equals("phone-access"));
+    }
+
+    @Test
+    void phoneCodeEndpointReturnsDemoCode() {
+        PhoneCodeRequest request = new PhoneCodeRequest("13800138000");
+        PhoneCodeResponse expected = new PhoneCodeResponse(
+                200, "验证码已生成（演示模式）", "123456", 120);
+        when(service.sendPhoneCode(request)).thenReturn(expected);
+
+        assertTrue(controller.sendPhoneCode(request).equals(expected));
     }
 
     @Test

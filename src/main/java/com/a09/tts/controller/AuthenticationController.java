@@ -4,6 +4,9 @@ import com.a09.tts.auth.AuthenticationService;
 import com.a09.tts.auth.AuthResponse;
 import com.a09.tts.auth.CurrentUser;
 import com.a09.tts.auth.LoginRequest;
+import com.a09.tts.auth.PhoneCodeRequest;
+import com.a09.tts.auth.PhoneCodeResponse;
+import com.a09.tts.auth.PhoneLoginRequest;
 import com.a09.tts.auth.RegisterRequest;
 import com.a09.tts.auth.RegisterResponse;
 import com.a09.tts.api.AuthenticationException;
@@ -58,6 +61,21 @@ public class AuthenticationController {
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request,
                                               HttpServletRequest servletRequest) {
         AuthenticationService.TokenPair pair = authenticationService.login(
+                request, clientIpResolver.resolve(servletRequest));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(pair.rawRefreshToken()).toString())
+                .body(pair.response());
+    }
+
+    @PostMapping("/phone/code")
+    public PhoneCodeResponse sendPhoneCode(@Valid @RequestBody PhoneCodeRequest request) {
+        return authenticationService.sendPhoneCode(request);
+    }
+
+    @PostMapping("/phone/login")
+    public ResponseEntity<AuthResponse> loginWithPhone(@Valid @RequestBody PhoneLoginRequest request,
+                                                       HttpServletRequest servletRequest) {
+        AuthenticationService.TokenPair pair = authenticationService.loginWithPhone(
                 request, clientIpResolver.resolve(servletRequest));
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshCookie(pair.rawRefreshToken()).toString())

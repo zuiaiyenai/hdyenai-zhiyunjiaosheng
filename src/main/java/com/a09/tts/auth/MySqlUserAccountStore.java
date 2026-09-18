@@ -20,6 +20,11 @@ public class MySqlUserAccountStore implements UserAccountStore {
     }
 
     @Override
+    public Optional<User> findByPhone(String phone) {
+        return Optional.ofNullable(userMapper.findByPhone(phone));
+    }
+
+    @Override
     public Optional<User> findById(Integer userId) {
         return Optional.ofNullable(userMapper.findById(userId));
     }

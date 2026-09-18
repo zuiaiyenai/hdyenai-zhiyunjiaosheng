@@ -25,7 +25,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .excludePathPatterns(
                         "/", "/index.html", "/login.html", "/favicon.ico", "/error",
                         "/auth/login", "/auth/register", "/auth/refresh", "/auth/logout",
-                        "/user/login", "/user/register", "/user/refresh", "/user/logout", "/api/user/**",
+                        "/auth/phone/code", "/auth/phone/login",
+                        "/user/login", "/user/register", "/user/refresh", "/user/logout",
+                        "/user/phone/code", "/user/phone/login", "/api/user/**",
                         "/actuator/health", "/css/**", "/js/**", "/assets/**",
                         "/images/**", "/static/**", "/ws/asr/stream")
                 .order(1);

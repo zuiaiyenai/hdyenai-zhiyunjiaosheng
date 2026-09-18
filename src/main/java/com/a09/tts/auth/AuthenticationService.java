@@ -31,13 +31,15 @@ public class AuthenticationService {
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
     private final LoginRateLimiter loginRateLimiter;
+    private final PhoneVerificationCodeService phoneCodes;
     private final JwtUtil jwtUtil;
 
     private final long refreshExpirationSeconds;
 
     public AuthenticationService(UserAccountStore users, RefreshTokenStore refreshTokens,
                                  PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy,
-                                 LoginRateLimiter loginRateLimiter, JwtUtil jwtUtil,
+                                 LoginRateLimiter loginRateLimiter,
+                                 PhoneVerificationCodeService phoneCodes, JwtUtil jwtUtil,
                                  @Value("${jwt.refresh-token-expiration-seconds:604800}")
                                  long refreshExpirationSeconds) {
         this.users = users;
@@ -45,6 +47,7 @@ public class AuthenticationService {
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicy = passwordPolicy;
         this.loginRateLimiter = loginRateLimiter;
+        this.phoneCodes = phoneCodes;
         this.jwtUtil = jwtUtil;
         this.refreshExpirationSeconds = refreshExpirationSeconds;
     }
@@ -77,6 +80,32 @@ public class AuthenticationService {
             loginRateLimiter.recordFailure(clientIp);
             throw error(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "用户名或密码错误");
         }
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw error(HttpStatus.FORBIDDEN, "USER_DISABLED", "用户已被禁用");
+        }
+        loginRateLimiter.clear(clientIp);
+        return issue(user);
+    }
+
+    public PhoneCodeResponse sendPhoneCode(PhoneCodeRequest request) {
+        PhoneVerificationCodeService.IssuedCode issued = phoneCodes.issue(request.phone());
+        return new PhoneCodeResponse(200, "验证码已生成（演示模式）",
+                issued.code(), issued.expiresInSeconds());
+    }
+
+    @Transactional
+    public TokenPair loginWithPhone(PhoneLoginRequest request, String clientIp) {
+        if (loginRateLimiter.isBlocked(clientIp)) {
+            throw error(HttpStatus.TOO_MANY_REQUESTS, "LOGIN_RATE_LIMITED",
+                    "登录失败次数过多，请稍后再试");
+        }
+        String phone = phoneCodes.normalizeAndValidate(request.phone());
+        if (!phoneCodes.verifyAndConsume(phone, request.code())) {
+            loginRateLimiter.recordFailure(clientIp);
+            throw error(HttpStatus.UNAUTHORIZED, "PHONE_CODE_INVALID", "验证码错误或已过期");
+        }
+
+        User user = users.findByPhone(phone).orElseGet(() -> createPhoneUser(phone));
         if (user.getStatus() != UserStatus.ACTIVE) {
             throw error(HttpStatus.FORBIDDEN, "USER_DISABLED", "用户已被禁用");
         }
@@ -137,6 +166,24 @@ public class AuthenticationService {
             users.updatePassword(user.getUserId(), passwordEncoder.encode(rawPassword));
         }
         return matches;
+    }
+
+    private User createPhoneUser(String phone) {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        User user = new User("手机用户" + phone.substring(7) + "_" + suffix,
+                passwordEncoder.encode(randomSecret()), Role.USER, UserStatus.ACTIVE);
+        user.setPhone(phone);
+        try {
+            return users.create(user);
+        } catch (DuplicateKeyException | IllegalStateException exception) {
+            return users.findByPhone(phone).orElseThrow(() -> exception);
+        }
+    }
+
+    private String randomSecret() {
+        byte[] random = new byte[32];
+        RANDOM.nextBytes(random);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(random);
     }
 
     private TokenPair issue(User user) {
