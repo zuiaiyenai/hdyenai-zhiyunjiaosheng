@@ -11,6 +11,7 @@ import TaskCenter from './components/tasks/TaskCenter.vue'
 import { useAsyncTask } from './composables/useAsyncTask'
 import { connection, logout as logoutSession, multipart, request, restoreSession, streamRequest } from './services/api'
 import { formatAsrResult, formatSpeakingEvaluation, formatVoiceNote, requireSuccessfulTask, resultValue } from './services/taskResults'
+import { canAccessPage } from './navigation'
 import './tasks.css'
 import './courseware.css'
 import './providers.css'
@@ -105,6 +106,11 @@ async function cancelAsync(flow) {
   taskCenter.value?.refresh(false)
 }
 function selectPage(next) {
+  if (!canAccessPage(next, connection.role)) {
+    page.value = 'home'
+    notify('任务中心仅对管理员开放', true)
+    return
+  }
   page.value = next
   if (next === 'report') loadReport()
   if (next === 'voices' && connected.value) loadVoices()
@@ -449,6 +455,9 @@ watch(() => connection.authRequired, required => {
     stopVoicePreview()
   }
 })
+watch(() => connection.role, role => {
+  if (!canAccessPage(page.value, role)) page.value = 'home'
+})
 onMounted(async () => {
   loginOpen.value = !(await restoreSession())
   if (connected.value) {
@@ -573,7 +582,7 @@ onBeforeUnmount(stopVoicePreview)
     <DialogueWorkspace v-show="page === 'dialogue'" :connected="connected" @notify="notify" />
     <RealtimeAsr v-show="page === 'realtime'" :connected="connected" @notify="notify" />
     <CoursewareWorkspace ref="coursewareWorkspace" v-show="page === 'courseware'" :connected="connected" :voices="voiceLibrary" @notify="notify" />
-    <TaskCenter ref="taskCenter" v-show="page === 'tasks'" :connected="connected" @notify="notify" />
+    <TaskCenter ref="taskCenter" v-if="connection.role === 'ADMIN'" v-show="page === 'tasks'" :connected="connected" @notify="notify" />
   </main>
   <LoginModal :open="loginOpen" @close="loginOpen = false" @success="onLoginSuccess" @message="notify" />
   <div class="toast" :class="{ show: toast.show, error: toast.error }"><span>{{ toast.error ? '!' : '✓' }}</span>{{ toast.text }}</div>

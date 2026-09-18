@@ -1,5 +1,8 @@
 <script setup>
-defineProps({
+import { computed } from 'vue'
+import { navigationForRole } from '../navigation'
+
+const props = defineProps({
   page: { type: String, required: true },
   username: { type: String, default: '访客' },
   role: { type: String, default: null },
@@ -7,20 +10,7 @@ defineProps({
 })
 defineEmits(['navigate', 'login', 'logout'])
 
-const nav = [
-  ['home', '首页'],
-  ['voices', '文本转语音'],
-  ['clone', '声音克隆'],
-  ['providers', '方言与复刻'],
-  ['assist', '语音辅助'],
-  ['teacher', '教师辅助工具'],
-  ['courseware', '课件工作台'],
-  ['speaking', '口语练习'],
-  ['dialogue', '情景对话'],
-  ['realtime', '实时识别'],
-  ['tasks', '任务中心'],
-  ['report', '学习报告']
-]
+const nav = computed(() => navigationForRole(props.role))
 </script>
 
 <template>

@@ -128,7 +128,7 @@ WebSocket 必须在连接后 5 秒内用 Access Token 鉴权，只支持中文�
 | 音色列表 / 搜索 / 试听 | YES | YES | COMPLETE | PASS（既有浏览器桩验证） |
 | 音色上传 / 修改元数据 / 删除 | YES | YES | COMPLETE | PASS（既有浏览器桩验证） |
 | 普通流式 TTS | YES | YES | COMPLETE | BUILD PASS；真实 GPT-SoVITS NOT VERIFIED |
-| 任务列表 / 详情 / 取消 / 结果 | YES | YES | COMPLETE | PASS（service 测试 + 浏览器） |
+| 管理员任务中心：列表 / 详情 / 取消 / 结果 | YES | YES | COMPLETE | PASS（service 测试 + 角色可见性测试）；普通用户仅显示当前业务任务进度 |
 | ASR 上传 → task → JSON 结果 | YES | YES | COMPLETE | PASS（浏览器完整请求链）；真实 FunASR NOT VERIFIED |
 | 口语评测 → task → 评分与建议 | YES | YES | COMPLETE | PASS（结果解析测试）；真实 FunASR NOT VERIFIED |
 | 语音笔记 → task → 结果 → 列表 | YES | YES | COMPLETE | PASS（统一任务测试）；真实 FunASR NOT VERIFIED |
