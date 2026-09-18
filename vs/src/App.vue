@@ -2,7 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppHeader from './components/AppHeader.vue'
 import LoginModal from './components/LoginModal.vue'
+import TaskCenter from './components/tasks/TaskCenter.vue'
 import { connection, logout as logoutSession, multipart, request, restoreSession, streamRequest } from './services/api'
+import './tasks.css'
 
 const page = ref('home')
 const loginOpen = ref(true)
@@ -45,6 +47,7 @@ const speakingText = ref('')
 const speakingFile = ref(null)
 const speakingResult = ref('评测后展示流利度、发音和准确度')
 const scores = ref([76, 79, 82, 78, 85, 88, 86])
+const taskCenter = ref(null)
 const connected = computed(() => Boolean(connection.token))
 const workingLabel = computed(() => ({
   tts: '正在生成并播放语音',
@@ -88,6 +91,7 @@ function selectPage(next) {
   page.value = next
   if (next === 'report') loadReport()
   if (next === 'voices' && connected.value) loadVoices()
+  if (next === 'tasks' && connected.value) taskCenter.value?.refresh()
 }
 async function logout() {
   await logoutSession()
@@ -518,6 +522,8 @@ onBeforeUnmount(stopVoicePreview)
       <h1 class="report-title">我的近一周口语测评报告</h1><div class="two"><article class="panel"><h2 class="panel-title">平均评测分数</h2><div class="chart"><i v-for="(score, index) in scores" :key="index" :style="{ height: score + '%' }"><small>07/{{ 22 + index }}</small></i></div></article><article class="panel"><h2 class="panel-title">正确率趋势</h2><div class="chart"><i v-for="(score, index) in scores" :key="index" :style="{ height: Math.min(98, score + 5) + '%' }"><small>07/{{ 22 + index }}</small></i></div></article></div>
       <article class="panel mt"><h2 class="panel-title">专项表现</h2><div class="metrics"><p><span>平均流利度</span><b>82 分</b></p><p><span>发音准确度</span><b>87%</b></p><p><span>完成练习</span><b>{{ scores.length }} 次</b></p><p><span>提升建议</span><b>加强重音与句尾语调</b></p></div></article>
     </section>
+
+    <TaskCenter ref="taskCenter" v-show="page === 'tasks'" :connected="connected" @notify="notify" />
   </main>
   <LoginModal :open="loginOpen" @close="loginOpen = false" @success="onLoginSuccess" @message="notify" />
   <div class="toast" :class="{ show: toast.show, error: toast.error }"><span>{{ toast.error ? '!' : '✓' }}</span>{{ toast.text }}</div>

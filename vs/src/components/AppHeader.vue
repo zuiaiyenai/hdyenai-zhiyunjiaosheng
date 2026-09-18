@@ -14,6 +14,7 @@ const nav = [
   ['assist', '语音辅助'],
   ['teacher', '教师辅助工具'],
   ['speaking', '口语练习'],
+  ['tasks', '任务中心'],
   ['report', '学习报告']
 ]
 </script>
