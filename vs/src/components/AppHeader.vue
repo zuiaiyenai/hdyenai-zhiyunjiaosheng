@@ -16,6 +16,8 @@ const nav = [
   ['teacher', '教师辅助工具'],
   ['courseware', '课件工作台'],
   ['speaking', '口语练习'],
+  ['dialogue', '情景对话'],
+  ['realtime', '实时识别'],
   ['tasks', '任务中心'],
   ['report', '学习报告']
 ]

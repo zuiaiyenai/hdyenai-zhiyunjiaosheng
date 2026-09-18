@@ -3,7 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppHeader from './components/AppHeader.vue'
 import LoginModal from './components/LoginModal.vue'
 import CoursewareWorkspace from './components/courseware/CoursewareWorkspace.vue'
+import DialogueWorkspace from './components/dialogue/DialogueWorkspace.vue'
 import SpeechProviders from './components/providers/SpeechProviders.vue'
+import RealtimeAsr from './components/asr/RealtimeAsr.vue'
 import AsyncTaskStatus from './components/tasks/AsyncTaskStatus.vue'
 import TaskCenter from './components/tasks/TaskCenter.vue'
 import { useAsyncTask } from './composables/useAsyncTask'
@@ -12,6 +14,7 @@ import { formatAsrResult, formatSpeakingEvaluation, formatVoiceNote, requireSucc
 import './tasks.css'
 import './courseware.css'
 import './providers.css'
+import './interactive.css'
 
 const page = ref('home')
 const loginOpen = ref(true)
@@ -48,8 +51,6 @@ const pptFile = ref(null)
 const pptResult = ref('对话与总结内容')
 const videoFile = ref(null)
 const videoUrl = ref('')
-const scenario = ref('supermarket')
-const dialogue = ref('选择场景后点击“开始对话”，跟随系统进行口语练习。')
 const speakingText = ref('')
 const speakingFile = ref(null)
 const speakingResult = ref('评测后展示流利度、发音和准确度')
@@ -82,11 +83,6 @@ const readingStyles = [
   { id: 'natural', name: '自然', speed: 1.05 },
   { id: 'gentle', name: '温柔', speed: 0.9 },
   { id: 'lively', name: '活泼', speed: 1.15 }
-]
-const scenarios = [
-  ['supermarket', '🛒', '超市', '购物与结账情景'],
-  ['airport', '✈️', '机场', '值机与问路情景'],
-  ['restaurant', '🍽️', '餐厅', '点餐与交流情景']
 ]
 
 function notify(message, error = false) {
@@ -408,12 +404,6 @@ async function processVideo() {
   taskCenter.value?.refresh(false)
   notify('视频处理完成')
 }
-async function startDialogue() {
-  const data = await request('/speaking_practice/dialogue/start', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scenarioId: scenario.value })
-  })
-  dialogue.value = data.text || data.message || data.dialogue || '对话已经开始，请根据提示练习。'
-}
 async function evaluate() {
   if (!speakingFile.value || !speakingText.value.trim()) throw new Error('请填写参考文本并上传录音')
   const outcome = await speakingTask.submit('/speaking_practice/evaluate', { method: 'POST', body: multipart([
@@ -552,7 +542,7 @@ onBeforeUnmount(stopVoicePreview)
     </section>
 
     <section v-show="page === 'speaking'" class="page">
-      <article class="panel"><h2 class="panel-title"><span>定制场景对话</span><small>选择练习场景并开始 AI 对话</small></h2><div class="panel-body"><div class="three"><button v-for="[id, icon, name, desc] in scenarios" :key="id" class="scenario" :class="{ active: scenario === id }" @click="scenario = id"><b>{{ icon }}</b><h3>{{ name }}</h3><span>{{ desc }}</span></button></div><div class="conversation"><span class="conversation-label">AI 助教</span><p class="bubble">{{ dialogue }}</p></div><div class="actions"><button class="primary" :disabled="working === 'dialogue'" @click="run('dialogue', startDialogue)">{{ working === 'dialogue' ? '创建中…' : '开始对话' }}</button></div></div></article>
+      <article class="panel"><h2 class="panel-title"><span>定制场景对话</span><small>后端场景目录与多轮会话</small></h2><div class="panel-body"><div class="conversation"><span class="conversation-label">AI 助教</span><p class="bubble">新版情景对话已支持真实场景列表、session 上下文和多轮推进。</p></div><button class="primary" @click="selectPage('dialogue')">进入情景对话工作台</button></div></article>
       <article class="panel mt"><h2 class="panel-title">口语评测</h2><div class="panel-body two"><div><textarea v-model="speakingText" class="editor" placeholder="输入本次朗读的参考文本"></textarea><input type="file" accept="audio/*" @change="speakingFile = fileFrom($event)"><button class="primary" @click="run('evaluate', evaluate)">开始评测</button><AsyncTaskStatus :task="speakingTask.task.value" :polling="speakingTask.polling.value" :error="speakingTask.error.value" @cancel="cancelAsync(speakingTask)" /></div><pre class="result">{{ speakingResult }}</pre></div></article>
     </section>
 
@@ -562,6 +552,8 @@ onBeforeUnmount(stopVoicePreview)
     </section>
 
     <SpeechProviders ref="speechProviders" v-show="page === 'providers'" :connected="connected" @notify="notify" />
+    <DialogueWorkspace v-show="page === 'dialogue'" :connected="connected" @notify="notify" />
+    <RealtimeAsr v-show="page === 'realtime'" :connected="connected" @notify="notify" />
     <CoursewareWorkspace ref="coursewareWorkspace" v-show="page === 'courseware'" :connected="connected" :voices="voiceLibrary" @notify="notify" />
     <TaskCenter ref="taskCenter" v-show="page === 'tasks'" :connected="connected" @notify="notify" />
   </main>
