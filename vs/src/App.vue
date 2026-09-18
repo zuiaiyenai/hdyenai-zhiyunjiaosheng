@@ -2,8 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppHeader from './components/AppHeader.vue'
 import LoginModal from './components/LoginModal.vue'
+import AsyncTaskStatus from './components/tasks/AsyncTaskStatus.vue'
 import TaskCenter from './components/tasks/TaskCenter.vue'
+import { useAsyncTask } from './composables/useAsyncTask'
 import { connection, logout as logoutSession, multipart, request, restoreSession, streamRequest } from './services/api'
+import { formatAsrResult, formatSpeakingEvaluation, formatVoiceNote, requireSuccessfulTask, resultValue } from './services/taskResults'
 import './tasks.css'
 
 const page = ref('home')
@@ -48,6 +51,12 @@ const speakingFile = ref(null)
 const speakingResult = ref('评测后展示流利度、发音和准确度')
 const scores = ref([76, 79, 82, 78, 85, 88, 86])
 const taskCenter = ref(null)
+const cloneTask = useAsyncTask()
+const asrTask = useAsyncTask()
+const noteTask = useAsyncTask()
+const pptTask = useAsyncTask()
+const videoTask = useAsyncTask()
+const speakingTask = useAsyncTask()
 const connected = computed(() => Boolean(connection.token))
 const workingLabel = computed(() => ({
   tts: '正在生成并播放语音',
@@ -87,6 +96,10 @@ async function run(name, action) {
 }
 function blobUrl(blob) { return URL.createObjectURL(blob) }
 function fileFrom(event) { return event.target.files?.[0] || null }
+async function cancelAsync(flow) {
+  await flow.cancel()
+  taskCenter.value?.refresh(false)
+}
 function selectPage(next) {
   page.value = next
   if (next === 'report') loadReport()
@@ -325,11 +338,14 @@ async function deleteVoice(item) {
 }
 async function cloneVoice() {
   if (!clone.value.file || !clone.value.promptText || !clone.value.text) throw new Error('请完整填写参考音频、参考文本和合成文本')
-  const blob = await request('/sound_clone/upload', { method: 'POST', body: multipart([
+  const outcome = await cloneTask.submit('/sound_clone/upload', { method: 'POST', body: multipart([
     ['prompt_text', clone.value.promptText], ['prompt_lang', clone.value.promptLang],
     ['text', clone.value.text], ['text_lang', clone.value.lang], ['audioFile', clone.value.file]
   ]) })
+  const blob = resultValue(requireSuccessfulTask(outcome, '声音克隆'), 'audio')
+  if (clone.value.audio) URL.revokeObjectURL(clone.value.audio)
   clone.value.audio = blobUrl(blob)
+  taskCenter.value?.refresh(false)
   notify('克隆语音生成完成')
 }
 async function summarize() {
@@ -345,18 +361,20 @@ async function parseFile() {
 }
 async function transcribe() {
   if (!asrFile.value) throw new Error('请选择音频文件')
-  const data = await request('/asr/transcribe', { method: 'POST', body: multipart([['file', asrFile.value], ['language', 'zh']]) })
-  asrResult.value = `识别文本：${data.text || ''}\n流利度：${data.fluency ?? '-'}\n发音：${data.pronunciation ?? '-'}\n准确度：${data.accuracy ?? '-'}`
+  const outcome = await asrTask.submit('/asr/transcribe', { method: 'POST', body: multipart([['file', asrFile.value], ['language', 'zh']]) })
+  asrResult.value = formatAsrResult(resultValue(requireSuccessfulTask(outcome, '语音识别'), 'json'))
+  taskCenter.value?.refresh(false)
 }
 async function saveVoiceNote() {
   if (!noteFile.value) throw new Error('请选择语音笔记录音')
-  const data = await request('/accessibility/voice-note', {
+  const outcome = await noteTask.submit('/accessibility/voice-note', {
     method: 'POST',
     body: multipart([['audio', noteFile.value], ['title', noteTitle.value || '未命名笔记']])
   })
-  noteResult.value = data.text || data.content || data.msg || JSON.stringify(data, null, 2)
+  noteResult.value = formatVoiceNote(resultValue(requireSuccessfulTask(outcome, '语音笔记'), 'json'))
   notify('语音笔记已保存')
   await loadNotes()
+  taskCenter.value?.refresh(false)
 }
 async function loadNotes() {
   const data = await request('/accessibility/voice-notes')
@@ -364,13 +382,22 @@ async function loadNotes() {
 }
 async function handlePpt(read = false) {
   if (!pptFile.value) throw new Error('请选择 PPT 文件')
-  const data = await request(read ? '/accessibility/read-ppt' : '/courseware/summary', { method: 'POST', body: multipart([['file', pptFile.value]]) })
-  pptResult.value = typeof data === 'string' ? data : (data.text || data.summary || JSON.stringify(data, null, 2))
+  if (read) {
+    const data = await request('/accessibility/read-ppt', { method: 'POST', body: multipart([['file', pptFile.value]]) })
+    pptResult.value = data.text || JSON.stringify(data, null, 2)
+    return
+  }
+  const outcome = await pptTask.submit('/courseware/summary', { method: 'POST', body: multipart([['file', pptFile.value]]) })
+  pptResult.value = resultValue(requireSuccessfulTask(outcome, '课件摘要'), 'text')
+  taskCenter.value?.refresh(false)
 }
 async function processVideo() {
   if (!videoFile.value) throw new Error('请选择视频')
-  const data = await request('/video_voice_swap/process', { method: 'POST', body: multipart([['video', videoFile.value], ['voiceType', voice.value]]) })
-  if (data instanceof Blob) videoUrl.value = blobUrl(data)
+  const outcome = await videoTask.submit('/video_voice_swap/process', { method: 'POST', body: multipart([['video', videoFile.value], ['voiceType', voice.value]]) })
+  const blob = resultValue(requireSuccessfulTask(outcome, '视频换声'), 'video')
+  if (videoUrl.value) URL.revokeObjectURL(videoUrl.value)
+  videoUrl.value = blobUrl(blob)
+  taskCenter.value?.refresh(false)
   notify('视频处理完成')
 }
 async function startDialogue() {
@@ -381,10 +408,12 @@ async function startDialogue() {
 }
 async function evaluate() {
   if (!speakingFile.value || !speakingText.value.trim()) throw new Error('请填写参考文本并上传录音')
-  const data = await request('/speaking_practice/evaluate', { method: 'POST', body: multipart([
+  const outcome = await speakingTask.submit('/speaking_practice/evaluate', { method: 'POST', body: multipart([
     ['file', speakingFile.value], ['text', speakingText.value], ['mode', 'standard'], ['language', 'zh']
   ]) })
-  speakingResult.value = typeof data === 'string' ? data : JSON.stringify(data, null, 2)
+  const report = resultValue(requireSuccessfulTask(outcome, '口语评测'), 'json')
+  speakingResult.value = formatSpeakingEvaluation(report)
+  taskCenter.value?.refresh(false)
 }
 async function loadReport() {
   try {
@@ -483,7 +512,7 @@ onBeforeUnmount(stopVoicePreview)
         <div class="provider-bar"><div><span class="provider-dot"></span><b>本地 GPT-SoVITS</b></div><span class="status-pill neutral">参考音频模式</span></div>
         <div class="two clone-grid">
         <div class="form-section"><div class="section-title"><span>01</span><div><h3>上传参考音频</h3><p>建议使用 3–10 秒、环境安静的人声</p></div></div><label class="drop"><span class="upload-icon">↑</span><b>{{ clone.file?.name || '选择参考音频' }}</b><small>支持常见音频格式</small><input type="file" accept="audio/*" @change="clone.file = fileFrom($event)"></label><input v-model="clone.promptText" class="wide" placeholder="参考音频中说出的内容"><select v-model="clone.promptLang" class="wide"><option value="zh">中文</option><option value="en">英文</option></select></div>
-        <div class="form-section"><div class="section-title"><span>02</span><div><h3>合成内容</h3><p>输入希望以该音色朗读的文字</p></div></div><textarea v-model="clone.text" class="editor" placeholder="输入希望克隆音色朗读的文本"></textarea><div class="actions"><button class="primary" :disabled="working === 'clone'" @click="run('clone', cloneVoice)">{{ working === 'clone' ? '生成中…' : '生成克隆语音' }}</button></div><audio v-if="clone.audio" :src="clone.audio" class="audio" controls></audio></div>
+        <div class="form-section"><div class="section-title"><span>02</span><div><h3>合成内容</h3><p>输入希望以该音色朗读的文字</p></div></div><textarea v-model="clone.text" class="editor" placeholder="输入希望克隆音色朗读的文本"></textarea><div class="actions"><button class="primary" :disabled="working === 'clone'" @click="run('clone', cloneVoice)">{{ working === 'clone' ? '生成中…' : '生成克隆语音' }}</button></div><AsyncTaskStatus :task="cloneTask.task.value" :polling="cloneTask.polling.value" :error="cloneTask.error.value" @cancel="cancelAsync(cloneTask)" /><audio v-if="clone.audio" :src="clone.audio" class="audio" controls></audio></div>
         </div>
       </div>
     </section>
@@ -491,7 +520,7 @@ onBeforeUnmount(stopVoicePreview)
     <section v-show="page === 'assist'" class="page three">
       <article class="panel tool-card"><h2 class="panel-title"><span>智能摘要</span><small>提炼长文本重点</small></h2><div class="panel-body"><textarea v-model="summaryText" class="editor" placeholder="输入大文本内容……"></textarea><button class="primary" :disabled="working === 'summary'" @click="run('summary', summarize)">{{ working === 'summary' ? '生成中…' : '智能摘要' }}</button><pre class="result">{{ summaryResult }}</pre></div></article>
       <article class="panel tool-card"><h2 class="panel-title"><span>文件朗读</span><small>解析文档文字内容</small></h2><div class="panel-body"><label class="drop"><span class="upload-icon">↑</span><b>{{ readFile?.name || '上传 TXT / DOCX' }}</b><small>选择需要解析的文档</small><input type="file" @change="readFile = fileFrom($event)"></label><button class="primary" :disabled="working === 'read'" @click="run('read', parseFile)">{{ working === 'read' ? '解析中…' : '解析文件' }}</button><pre class="result">{{ readResult }}</pre></div></article>
-      <article class="panel tool-card"><h2 class="panel-title"><span>语音识别</span><small>FunASR 录音转写</small></h2><div class="panel-body"><label class="drop"><span class="upload-icon">↑</span><b>{{ asrFile?.name || '上传录音' }}</b><small>支持常见音频格式</small><input type="file" accept="audio/*" @change="asrFile = fileFrom($event)"></label><button class="primary" :disabled="working === 'asr'" @click="run('asr', transcribe)">{{ working === 'asr' ? '转写中…' : '开始转写' }}</button><pre class="result">{{ asrResult }}</pre></div></article>
+      <article class="panel tool-card"><h2 class="panel-title"><span>语音识别</span><small>FunASR 录音转写</small></h2><div class="panel-body"><label class="drop"><span class="upload-icon">↑</span><b>{{ asrFile?.name || '上传录音' }}</b><small>支持常见音频格式</small><input type="file" accept="audio/*" @change="asrFile = fileFrom($event)"></label><button class="primary" :disabled="working === 'asr'" @click="run('asr', transcribe)">{{ working === 'asr' ? '转写中…' : '开始转写' }}</button><AsyncTaskStatus :task="asrTask.task.value" :polling="asrTask.polling.value" :error="asrTask.error.value" @cancel="cancelAsync(asrTask)" /><pre class="result">{{ asrResult }}</pre></div></article>
     </section>
     <section v-show="page === 'assist'" class="page panel mt">
       <h2 class="panel-title">语音笔记</h2>
@@ -500,6 +529,7 @@ onBeforeUnmount(stopVoicePreview)
           <input v-model="noteTitle" class="wide" placeholder="笔记标题">
           <label class="drop compact-drop"><span class="upload-icon">↑</span><b>{{ noteFile?.name || '上传录音生成文字笔记' }}</b><input type="file" accept="audio/*" @change="noteFile = fileFrom($event)"></label>
           <div class="actions"><button class="secondary" @click="run('notes', loadNotes)">查看笔记列表</button><button class="primary" @click="run('note', saveVoiceNote)">保存笔记</button></div>
+          <AsyncTaskStatus :task="noteTask.task.value" :polling="noteTask.polling.value" :error="noteTask.error.value" @cancel="cancelAsync(noteTask)" />
         </div>
         <div>
           <pre class="result">{{ noteResult }}</pre>
@@ -509,13 +539,13 @@ onBeforeUnmount(stopVoicePreview)
     </section>
 
     <section v-show="page === 'teacher'" class="page two">
-      <article class="panel"><h2 class="panel-title"><span>PPT 课件总结</span><small>提取内容并生成教学摘要</small></h2><div class="panel-body"><label class="drop"><span class="upload-icon">↑</span><b>{{ pptFile?.name || '上传 PPT / PPTX' }}</b><small>支持 PowerPoint 课件</small><input type="file" accept=".ppt,.pptx" @change="pptFile = fileFrom($event)"></label><div class="actions"><button class="primary" :disabled="working === 'ppt'" @click="run('ppt', () => handlePpt(false))">{{ working === 'ppt' ? '生成中…' : '生成总结' }}</button><button class="secondary" :disabled="working === 'ppt-read'" @click="run('ppt-read', () => handlePpt(true))">{{ working === 'ppt-read' ? '提取中…' : '提取文本' }}</button></div><pre class="result">{{ pptResult }}</pre></div></article>
-      <article class="panel"><h2 class="panel-title"><span>视频换声</span><small>上传视频并替换目标音色</small></h2><div class="panel-body"><label class="drop compact-drop"><span class="upload-icon">↑</span><b>{{ videoFile?.name || '选择视频文件' }}</b><input type="file" accept="video/*" @change="onVideo"></label><video :src="videoUrl" class="video" controls></video><div class="actions"><button class="primary" :disabled="working === 'video'" @click="run('video', processVideo)">{{ working === 'video' ? '处理中…' : '开始处理' }}</button></div></div></article>
+      <article class="panel"><h2 class="panel-title"><span>PPT 课件总结</span><small>提取内容并生成教学摘要</small></h2><div class="panel-body"><label class="drop"><span class="upload-icon">↑</span><b>{{ pptFile?.name || '上传 PPT / PPTX' }}</b><small>支持 PowerPoint 课件</small><input type="file" accept=".ppt,.pptx" @change="pptFile = fileFrom($event)"></label><div class="actions"><button class="primary" :disabled="working === 'ppt'" @click="run('ppt', () => handlePpt(false))">{{ working === 'ppt' ? '生成中…' : '生成总结' }}</button><button class="secondary" :disabled="working === 'ppt-read'" @click="run('ppt-read', () => handlePpt(true))">{{ working === 'ppt-read' ? '提取中…' : '提取文本' }}</button></div><AsyncTaskStatus :task="pptTask.task.value" :polling="pptTask.polling.value" :error="pptTask.error.value" @cancel="cancelAsync(pptTask)" /><pre class="result">{{ pptResult }}</pre></div></article>
+      <article class="panel"><h2 class="panel-title"><span>视频换声</span><small>上传视频并替换目标音色</small></h2><div class="panel-body"><label class="drop compact-drop"><span class="upload-icon">↑</span><b>{{ videoFile?.name || '选择视频文件' }}</b><input type="file" accept="video/*" @change="onVideo"></label><video :src="videoUrl" class="video" controls></video><div class="actions"><button class="primary" :disabled="working === 'video'" @click="run('video', processVideo)">{{ working === 'video' ? '处理中…' : '开始处理' }}</button></div><AsyncTaskStatus :task="videoTask.task.value" :polling="videoTask.polling.value" :error="videoTask.error.value" @cancel="cancelAsync(videoTask)" /></div></article>
     </section>
 
     <section v-show="page === 'speaking'" class="page">
       <article class="panel"><h2 class="panel-title"><span>定制场景对话</span><small>选择练习场景并开始 AI 对话</small></h2><div class="panel-body"><div class="three"><button v-for="[id, icon, name, desc] in scenarios" :key="id" class="scenario" :class="{ active: scenario === id }" @click="scenario = id"><b>{{ icon }}</b><h3>{{ name }}</h3><span>{{ desc }}</span></button></div><div class="conversation"><span class="conversation-label">AI 助教</span><p class="bubble">{{ dialogue }}</p></div><div class="actions"><button class="primary" :disabled="working === 'dialogue'" @click="run('dialogue', startDialogue)">{{ working === 'dialogue' ? '创建中…' : '开始对话' }}</button></div></div></article>
-      <article class="panel mt"><h2 class="panel-title">口语评测</h2><div class="panel-body two"><div><textarea v-model="speakingText" class="editor" placeholder="输入本次朗读的参考文本"></textarea><input type="file" accept="audio/*" @change="speakingFile = fileFrom($event)"><button class="primary" @click="run('evaluate', evaluate)">开始评测</button></div><pre class="result">{{ speakingResult }}</pre></div></article>
+      <article class="panel mt"><h2 class="panel-title">口语评测</h2><div class="panel-body two"><div><textarea v-model="speakingText" class="editor" placeholder="输入本次朗读的参考文本"></textarea><input type="file" accept="audio/*" @change="speakingFile = fileFrom($event)"><button class="primary" @click="run('evaluate', evaluate)">开始评测</button><AsyncTaskStatus :task="speakingTask.task.value" :polling="speakingTask.polling.value" :error="speakingTask.error.value" @cancel="cancelAsync(speakingTask)" /></div><pre class="result">{{ speakingResult }}</pre></div></article>
     </section>
 
     <section v-show="page === 'report'" class="page">

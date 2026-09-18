@@ -37,7 +37,8 @@ export function useAsyncTask(defaults = {}) {
       }
       return { task: completed, result: result.value }
     } catch (cause) {
-      if (cause?.name !== 'AbortError') error.value = cause
+      if (cause?.name === 'AbortError') return { task: task.value, result: null, cancelled: true }
+      error.value = cause
       throw cause
     } finally {
       if (controller === activeController) {

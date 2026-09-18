@@ -30,6 +30,12 @@
 .task-result pre { max-height: 300px; overflow: auto; margin: 0; padding: 14px; border-radius: 10px; background: #f5f7fb; white-space: pre-wrap; }
 .task-result audio, .task-result video { width: 100%; max-height: 360px; }
 .download-link { display: inline-flex; justify-content: center; width: fit-content; text-decoration: none; }
+.inline-task { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin-top: 12px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fafbff; }
+.inline-task > div { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.inline-task small { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.inline-progress { grid-column: 1 / -1; height: 5px; overflow: hidden; border-radius: 999px; background: #e9edf8; }
+.inline-progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--primary), #8f78e8); }
+.cancel-link { align-self: center; width: auto; padding: 5px 9px; border: 0; background: transparent; color: #a33535; }
 
 @media (max-width: 760px) {
   .compact-heading, .task-toolbar { align-items: stretch; flex-direction: column; }
