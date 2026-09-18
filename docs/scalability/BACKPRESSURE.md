@@ -63,9 +63,9 @@ COMMIT
 
 只有 Phase 11 证明这行锁成为提交吞吐瓶颈，才应考虑预分配全局 slot、分片配额或独立消息队列。即使以后 Redis 用于快速预筛，MySQL 仍必须保留最终原子保护。
 
-## 6. nodb 边界
+## 6. 单元测试替身边界
 
-`InMemoryTaskRepository.create` 使用 `synchronized` 同时检查幂等、全局活动数和用户活动数，因此单 JVM nodb 模式也不会无界接受任务。但它不是多实例实现，重启会丢失任务，仅用于本地演示和单元测试。
+测试源码中的任务仓库替身使用 `synchronized` 覆盖幂等、全局活动数和用户活动数规则。它只用于快速单元测试，不能作为运行时 Bean，也不能替代 MySQL 并发集成测试。
 
 ## 7. 验证结果
 
@@ -78,7 +78,7 @@ COMMIT
 | 每用户跨实例上限 | VERIFIED | 两个 Repository 同 owner、user limit=1 并发；严格 1 CREATED、1 USER_CAPACITY_EXCEEDED。 |
 | 幂等优先于容量拒绝 | VERIFIED | 既有双 Repository dedup 并发回归仍严格 1 CREATED、1 DUPLICATE，返回相同 taskId。 |
 | HTTP 错误契约 | VERIFIED | 单元测试覆盖稳定 error code、429、向上取整 Retry-After。 |
-| nodb 全局拒绝和指标 | VERIFIED | global limit=1 时第二用户被拒绝，`global_capacity` counter=1。 |
+| 单元测试替身的全局拒绝和指标 | VERIFIED | global limit=1 时第二用户被拒绝，`global_capacity` counter=1。 |
 | 专用 schema 清理 | VERIFIED | 测试后 `tts_phase9_backpressure_verify_* = 0`，业务 schema `zhiyunjiaos = 1`。 |
 | 后端完整回归 | VERIFIED | Maven 共运行 128 个测试，0 failures、0 errors、7 skipped；真实 Redis 限流集成测试未跳过。 |
 | 前端生产构建 | VERIFIED | Vite production build 成功，14 modules transformed。 |

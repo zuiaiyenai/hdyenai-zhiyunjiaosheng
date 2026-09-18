@@ -1,8 +1,5 @@
 package com.a09.tts.task;
 
-import org.springframework.context.annotation.Profile;
-import org.springframework.stereotype.Repository;
-
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -11,9 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
-@Repository
-@Profile("nodb")
-public class InMemoryTaskRepository implements TaskRepository {
+public class TestTaskRepository implements TaskRepository {
     private final ConcurrentHashMap<String, TaskRecord> tasks = new ConcurrentHashMap<>();
 
     @Override

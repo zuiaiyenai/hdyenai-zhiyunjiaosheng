@@ -154,10 +154,10 @@ flowchart LR
 环境要求：JDK 17、Maven 3.9+。本地展示可运行：
 
 ```powershell
-./launch.ps1 -Mode nodb
+./launch.ps1
 ```
 
-访问 <http://localhost:8081>。`nodb` 只用于界面和基础业务演示；若要讲解持久任务、双实例、Redis 限流、OSS 或故障恢复，应展示已有源码和 Phase 16 报告，不能把 `nodb` 演示说成相应能力的实时证明。
+访问 <http://127.0.0.1:8080>。演示账号必须来自 MySQL；若要讲解持久任务、双实例、Redis 限流、OSS 或故障恢复，应展示当前实测证据或相应报告，不能把基础页面演示说成这些能力的实时证明。
 
 数据库/Compose 启动、健康检查和外部服务配置见 [`RUN.md`](../../RUN.md)。5 分钟录制顺序见[演示脚本](DEMO_SCRIPT.md)。
 

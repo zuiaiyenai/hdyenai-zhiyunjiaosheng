@@ -52,7 +52,9 @@ class MoonshotChatIntegrationTest {
         when(client.isConfigured()).thenReturn(true);
         when(client.generate(org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.anyString())).thenReturn("AI 学习纪要");
-        AccessibilityServiceImpl service = new AccessibilityServiceImpl(client);
+        AccessibilityServiceImpl service = new AccessibilityServiceImpl(
+                client, new com.a09.tts.security.UploadSecurityService(),
+                mock(com.a09.tts.storage.ManagedObjectStorageService.class));
 
         Map<String, Object> result = service.generateStudySummary("学习内容");
 
@@ -66,7 +68,9 @@ class MoonshotChatIntegrationTest {
         when(client.isConfigured()).thenReturn(true);
         when(client.generate(org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.anyString())).thenThrow(new IllegalStateException("network"));
-        AccessibilityServiceImpl service = new AccessibilityServiceImpl(client);
+        AccessibilityServiceImpl service = new AccessibilityServiceImpl(
+                client, new com.a09.tts.security.UploadSecurityService(),
+                mock(com.a09.tts.storage.ManagedObjectStorageService.class));
 
         Map<String, Object> result = service.generateStudySummary("学习内容");
 

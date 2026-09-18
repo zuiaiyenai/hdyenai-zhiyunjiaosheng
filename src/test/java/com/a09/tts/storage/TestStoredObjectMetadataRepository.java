@@ -1,16 +1,11 @@
 package com.a09.tts.storage;
 
-import org.springframework.context.annotation.Profile;
-import org.springframework.stereotype.Repository;
-
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
-@Repository
-@Profile("nodb")
-public class InMemoryStoredObjectMetadataRepository implements StoredObjectMetadataRepository {
+public class TestStoredObjectMetadataRepository implements StoredObjectMetadataRepository {
     private final ConcurrentHashMap<String, Metadata> objects = new ConcurrentHashMap<>();
 
     @Override

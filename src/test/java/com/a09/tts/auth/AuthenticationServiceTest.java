@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
 
 class AuthenticationServiceTest {
     private final TestUsers users = new TestUsers();
-    private final InMemoryRefreshTokenStore refreshTokens = new InMemoryRefreshTokenStore();
+    private final TestRefreshTokenStore refreshTokens = new TestRefreshTokenStore();
     private final LoginRateLimiter limiter = mock(LoginRateLimiter.class);
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
     private final JwtUtil jwtUtil = new JwtUtil();

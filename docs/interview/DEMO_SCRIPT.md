@@ -8,25 +8,20 @@
 
 ### 1.1 推荐演示方式
 
-基础页面演示使用 Spring Boot 的 `nodb` 模式：
+演示前启动 MySQL、Redis 和后端，再启动 Windows Nginx：
 
 ```powershell
 Set-Location D:\code\fctts-main5
-./launch.ps1 -Mode nodb
+./launch.ps1
 ```
 
-浏览器打开 <http://localhost:8081>，准备演示账号：
-
-- `admin / admin123`
-- `demo / demo123`
-
-`nodb` 只证明当前进程内的界面与基础请求可以演示，不证明 MySQL durable task、Redis、OSS 或双实例正在实时运行。涉及这些能力时，应切到源码和已提交的 Phase 16 报告。
+浏览器打开 <http://127.0.0.1:8080>，使用预先注册到 MySQL 的本地演示账号。演示只证明当前启动环境中实际走通的链路；未现场验证的 OSS、双实例或容量结论仍应以源码和对应报告说明边界。
 
 ### 1.2 提前打开的页面或文件
 
 按顺序准备 5 个标签页，避免录制时搜索：
 
-1. 应用首页：<http://localhost:8081>
+1. 应用首页：<http://127.0.0.1:8080>
 2. [`AsyncTaskService.java`](../../src/main/java/com/a09/tts/task/AsyncTaskService.java)
 3. [`JdbcTaskRepository.java`](../../src/main/java/com/a09/tts/task/JdbcTaskRepository.java)
 4. [`ARCHITECTURE.md`](ARCHITECTURE.md)

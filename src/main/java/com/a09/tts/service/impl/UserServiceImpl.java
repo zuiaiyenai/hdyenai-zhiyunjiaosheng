@@ -7,7 +7,6 @@ import com.a09.tts.auth.Role;
 import com.a09.tts.auth.UserStatus;
 import com.a09.tts.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -22,7 +21,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
  * @version 1.0
  */
 @Service
-@Profile("!nodb")
 public class UserServiceImpl implements UserService {
 
     @Autowired

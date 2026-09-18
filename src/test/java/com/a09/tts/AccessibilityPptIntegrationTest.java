@@ -36,7 +36,10 @@ class AccessibilityPptIntegrationTest {
                 "moonshot-ppt-e2e.pptx",
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                 pptx);
-        AccessibilityServiceImpl service = new AccessibilityServiceImpl(mock(MoonshotChatClient.class));
+        AccessibilityServiceImpl service = new AccessibilityServiceImpl(
+                mock(MoonshotChatClient.class),
+                new com.a09.tts.security.UploadSecurityService(),
+                mock(com.a09.tts.storage.ManagedObjectStorageService.class));
 
         Map<String, Object> result = service.readPPTFile(file);
 

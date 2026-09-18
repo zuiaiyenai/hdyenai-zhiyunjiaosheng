@@ -13,7 +13,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +25,6 @@ import com.a09.tts.security.UploadSecurityService.Type;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
-@Profile("!nodb")
 public class VoiceServiceImpl implements VoiceService {
 
     @Autowired

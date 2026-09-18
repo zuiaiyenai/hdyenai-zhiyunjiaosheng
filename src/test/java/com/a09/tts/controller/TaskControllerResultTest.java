@@ -1,12 +1,12 @@
 package com.a09.tts.controller;
 
 import com.a09.tts.api.ResourceNotFoundException;
-import com.a09.tts.storage.InMemoryStoredObjectMetadataRepository;
+import com.a09.tts.storage.TestStoredObjectMetadataRepository;
 import com.a09.tts.storage.LocalObjectStorageService;
 import com.a09.tts.storage.ManagedObjectStorageService;
 import com.a09.tts.storage.ObjectStorageKeys;
 import com.a09.tts.task.AsyncTaskService;
-import com.a09.tts.task.InMemoryTaskRepository;
+import com.a09.tts.task.TestTaskRepository;
 import com.a09.tts.task.TaskRecord;
 import com.a09.tts.task.TaskRepository;
 import com.a09.tts.task.TaskRepository.CreateDisposition;
@@ -34,10 +34,10 @@ class TaskControllerResultTest {
 
     @Test
     void requiresBothTaskAndObjectOwnershipForResultDownload() throws Exception {
-        InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        TestTaskRepository repository = new TestTaskRepository();
         ManagedObjectStorageService storage = new ManagedObjectStorageService(
                 new LocalObjectStorageService(root.toString()),
-                new InMemoryStoredObjectMetadataRepository());
+                new TestStoredObjectMetadataRepository());
         byte[] expected = "owner result".getBytes(StandardCharsets.UTF_8);
         String aliceKey = ObjectStorageKeys.taskArtifact("alice", "upload", "result.json");
         storage.storeBytes("alice", aliceKey, expected, "application/json");

@@ -4,7 +4,7 @@ import com.a09.tts.TestMediaFiles;
 import com.a09.tts.api.ResourceNotFoundException;
 import com.a09.tts.security.UploadSecurityService;
 import com.a09.tts.service.impl.AccessibilityServiceImpl;
-import com.a09.tts.storage.InMemoryStoredObjectMetadataRepository;
+import com.a09.tts.storage.TestStoredObjectMetadataRepository;
 import com.a09.tts.storage.LocalObjectStorageService;
 import com.a09.tts.storage.ManagedObjectStorageService;
 import com.a09.tts.storage.ObjectStorageKeys;
@@ -45,7 +45,7 @@ class AccessibilityUploadSecurityTest {
                 mock(MoonshotChatClient.class), new UploadSecurityService(),
                 new ManagedObjectStorageService(
                         new LocalObjectStorageService(root.toString()),
-                        new InMemoryStoredObjectMetadataRepository()));
+                        new TestStoredObjectMetadataRepository()));
 
         Map<String, Object> alice = service.saveVoiceNote(audio(), "Alice note", "alice");
         service.saveVoiceNote(audio(), "Bob note", "bob");
@@ -84,7 +84,7 @@ class AccessibilityUploadSecurityTest {
     void promotesTaskInputToPersistentVoiceNoteAndRemovesStagingObject() throws Exception {
         ManagedObjectStorageService storage = new ManagedObjectStorageService(
                 new LocalObjectStorageService(root.toString()),
-                new InMemoryStoredObjectMetadataRepository());
+                new TestStoredObjectMetadataRepository());
         AccessibilityServiceImpl service = new AccessibilityServiceImpl(
                 mock(MoonshotChatClient.class), new UploadSecurityService(), storage);
         String inputKey = "tasks/alice/task/input.wav";

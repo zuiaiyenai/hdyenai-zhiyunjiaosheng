@@ -1,8 +1,5 @@
 package com.a09.tts.cleanup;
 
-import org.springframework.context.annotation.Profile;
-import org.springframework.stereotype.Repository;
-
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -10,9 +7,7 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-@Repository
-@Profile("nodb")
-public class InMemoryPendingFileCleanupRepository implements PendingFileCleanupRepository {
+public class TestPendingFileCleanupRepository implements PendingFileCleanupRepository {
     private final AtomicLong sequence = new AtomicLong();
     private final ConcurrentHashMap<Long, PendingFileCleanup> entries = new ConcurrentHashMap<>();
 

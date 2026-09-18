@@ -10,7 +10,6 @@ import com.a09.tts.mapper.VoiceMapper;
 import com.a09.tts.pojo.Voice;
 import com.a09.tts.service.VoiceService;
 import com.a09.tts.service.impl.VoiceServiceImpl;
-import com.a09.tts.util.UploadUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
@@ -42,41 +41,6 @@ class VoiceLibrarySecurityTest {
 
     @TempDir
     Path uploadRoot;
-
-    @Test
-    void noDbUploadPreviewAndDeleteUseServerGeneratedStorageKey() throws Exception {
-        VoiceNoDbController controller = new VoiceNoDbController(uploadRoot.toString());
-        MockHttpServletRequest owner = requestFor("alice");
-        byte[] content = TestMediaFiles.wav();
-
-        ResponseEntity<Voice> uploaded = controller.upload(
-                "测试声音", "测试", false,
-                new MockMultipartFile("file", "voice.wav", "audio/wav", content), owner);
-        Voice voice = uploaded.getBody();
-
-        assertEquals(HttpStatus.CREATED, uploaded.getStatusCode());
-        assertTrue(voice != null);
-        assertFalse(Path.of(voice.getFilePath()).isAbsolute());
-        assertFalse(voice.getFilePath().contains(".."));
-        assertEquals("local", voice.getStorageProvider());
-        assertEquals((long) content.length, voice.getFileSize());
-        assertTrue(voice.getChecksumSha256() != null);
-        assertTrue(Files.isRegularFile(UploadUtils.resolveWithin(uploadRoot, voice.getFilePath())));
-        ResponseEntity<Resource> ownerPreview = controller.preview(voice.getVoiceId(), owner);
-        assertEquals(HttpStatus.OK, ownerPreview.getStatusCode());
-        assertArrayEquals(content, bodyBytes(ownerPreview));
-
-        MockHttpServletRequest otherUser = requestFor("bob");
-        assertEquals(HttpStatus.FORBIDDEN,
-                controller.preview(voice.getVoiceId(), otherUser).getStatusCode());
-        assertEquals(HttpStatus.FORBIDDEN,
-                controller.delete(voice.getVoiceId(), otherUser).getStatusCode());
-        Path stored = UploadUtils.resolveWithin(uploadRoot, voice.getFilePath());
-        assertTrue(Files.exists(stored));
-
-        assertEquals(HttpStatus.OK, controller.delete(voice.getVoiceId(), owner).getStatusCode());
-        assertFalse(Files.exists(stored));
-    }
 
     @Test
     void databaseControllerRejectsDeprecatedAddAndTraversalPreview() throws Exception {

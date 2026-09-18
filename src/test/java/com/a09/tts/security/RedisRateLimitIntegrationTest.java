@@ -8,7 +8,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.test.context.ActiveProfiles;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         "app.security.endpoint-rate-limit.max-requests=10",
         "app.security.endpoint-rate-limit.window=5s"
 })
-@ActiveProfiles("nodb")
 @EnabledIfSystemProperty(named = "phase8.redis.enabled", matches = "true")
 class RedisRateLimitIntegrationTest {
     @Autowired

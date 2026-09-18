@@ -37,7 +37,7 @@ Phase 7 已把随数据量增长的音色、语音笔记和口语历史列表改
 - 显式提供 page/size 时返回 `PageResult`；page 从 0 开始，默认 size 20，最大 100，通过多取 1 条计算 `hasNext`。
 - 为兼容旧前端，不传 page/size 时仍返回数组，但默认最多 20 条，不再无界。
 - 公共与私有可见性不再使用一个 `OR` 扫描。两个分支分别按自己的索引取 `offset + limit` 条，再合并排序并应用外层分页，保证合并结果正确。
-- nodb 模式也复用相同上限，避免默认响应随 JVM 数据线性增长。
+- 正式数据库接口统一复用相同分页上限，避免默认响应无界增长。
 
 ### 4.2 语音笔记
 
@@ -49,7 +49,7 @@ Phase 7 已把随数据量增长的音色、语音笔记和口语历史列表改
 
 - `/speaking_practice/history` 接受可选 page/size；两种筛选都使用 `LIMIT size+1 OFFSET offset`。
 - 排序增加 `history_id` 作为相同时间戳的稳定 tie-break；已有索引可用，不新增索引。
-- nodb 的趋势对象本身只保留最近 5 次，但仍是 JVM 本地状态；多实例一致性不在本阶段证明范围内。
+- 评测趋势统一从 MySQL 最近记录计算，不保留节点本地历史副本。
 
 ### 4.4 课件 revisions
 
@@ -118,7 +118,7 @@ Phase 7 已把随数据量增长的音色、语音笔记和口语历史列表改
 | 代表性数据与 EXPLAIN | VERIFIED | `DatabaseCapacityMySqlIntegrationTest` 非跳过执行通过。 |
 | MyBatis voice union 参数绑定 | VERIFIED | 真实 Spring/MyBatis/MySQL 集成测试调用 list 与 search。 |
 | revision batch 与 metadata suffix SQL | VERIFIED | 真实 JDBC 路径执行并断言结果。 |
-| 单元与 Spring nodb 回归 | VERIFIED | 完整 Maven：120 tests，0 failures，0 errors，7 skipped；被跳过的 MySQL 容量相关测试已另行非跳过执行。 |
+| 单元与 Spring 回归 | HISTORICAL VERIFIED | 当时完整 Maven：120 tests，0 failures，0 errors，7 skipped；MySQL 容量测试另行执行。当前结果以最新验证报告为准。 |
 | 前端生产构建 | VERIFIED | `frontend` 下 Vite 5.4.21 build 通过，14 modules transformed。 |
 | 普通 API SLO / 10–200 并发 | NOT VERIFIED | 属于 Phase 11。 |
 | MySQL 最大吞吐、安全连接数与生产数据分布 | NOT VERIFIED | 尚无绑定硬件和原始指标的负载结果。 |

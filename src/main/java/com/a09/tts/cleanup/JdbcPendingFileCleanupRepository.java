@@ -1,6 +1,5 @@
 package com.a09.tts.cleanup;
 
-import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -11,7 +10,6 @@ import java.time.Instant;
 import java.util.List;
 
 @Repository
-@Profile("!nodb")
 public class JdbcPendingFileCleanupRepository implements PendingFileCleanupRepository {
     private final JdbcTemplate jdbcTemplate;
 

@@ -1,14 +1,8 @@
-param(
-    [ValidateSet("auto", "db", "nodb")]
-    [string]$Mode = "auto"
-)
-
 $ErrorActionPreference = "Stop"
 $projectDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $projectDir
 
 $localConfig = Join-Path $projectDir "config\application-local.yml"
-$legacyLocalConfig = Join-Path $projectDir "config\application-local.properties"
 $maven = Get-Command "mvn" -ErrorAction SilentlyContinue
 
 if (-not $maven) {
@@ -103,35 +97,20 @@ if ($asrServiceOnline) {
     Write-Warning "Local FunASR is unavailable. Speaking evaluation will return ASR_UNAVAILABLE instead of generating scores. Check logs/asr.err.log."
 }
 
-if ($Mode -eq "auto") {
-    if (Test-Path $localConfig) {
-        $Mode = "db"
-    } elseif (Test-Path $legacyLocalConfig) {
-        throw "Legacy config/application-local.properties was found but is no longer loaded. Copy config/application-local.yml.example to config/application-local.yml and migrate the local values."
-    } else {
-        $Mode = "nodb"
-    }
+if (-not (Test-Path $localConfig)) {
+    throw "Missing config/application-local.yml. Copy config/application-local.yml.example and configure MySQL before starting the application."
 }
 
-if ($Mode -eq "db") {
-    if (-not (Test-Path $localConfig)) {
-        throw "Missing config/application-local.yml. Copy config/application-local.yml.example and configure it first."
+Write-Host "Starting application with required MySQL persistence..."
+$localConfigUri = ([System.Uri]$localConfig).AbsoluteUri
+$previousAdditionalLocation = $env:SPRING_CONFIG_ADDITIONAL_LOCATION
+try {
+    $env:SPRING_CONFIG_ADDITIONAL_LOCATION = $localConfigUri
+    & $maven.Source spring-boot:run "-Dspring-boot.run.profiles=dev"
+} finally {
+    if ($null -eq $previousAdditionalLocation) {
+        Remove-Item Env:SPRING_CONFIG_ADDITIONAL_LOCATION -ErrorAction SilentlyContinue
+    } else {
+        $env:SPRING_CONFIG_ADDITIONAL_LOCATION = $previousAdditionalLocation
     }
-    Write-Host "Starting application in database mode..."
-    $localConfigUri = ([System.Uri]$localConfig).AbsoluteUri
-    $previousAdditionalLocation = $env:SPRING_CONFIG_ADDITIONAL_LOCATION
-    try {
-        $env:SPRING_CONFIG_ADDITIONAL_LOCATION = $localConfigUri
-        & $maven.Source spring-boot:run "-Dspring-boot.run.profiles=local"
-    } finally {
-        if ($null -eq $previousAdditionalLocation) {
-            Remove-Item Env:SPRING_CONFIG_ADDITIONAL_LOCATION -ErrorAction SilentlyContinue
-        } else {
-            $env:SPRING_CONFIG_ADDITIONAL_LOCATION = $previousAdditionalLocation
-        }
-    }
-} else {
-    Write-Host "Local database config not found. Starting no-database demo mode..."
-    Write-Host "Demo accounts: admin/admin123 or demo/demo123"
-    & $maven.Source spring-boot:run "-Dspring-boot.run.profiles=nodb"
 }

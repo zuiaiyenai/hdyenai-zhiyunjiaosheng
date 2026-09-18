@@ -1,15 +1,10 @@
 package com.a09.tts.auth;
 
-import org.springframework.context.annotation.Profile;
-import org.springframework.stereotype.Component;
-
 import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
-@Component
-@Profile("nodb")
-public class InMemoryRefreshTokenStore implements RefreshTokenStore {
+class TestRefreshTokenStore implements RefreshTokenStore {
     private final ConcurrentHashMap<String, RefreshTokenRecord> byHash = new ConcurrentHashMap<>();
 
     public void save(RefreshTokenRecord token) { byHash.put(token.getTokenHash(), token); }

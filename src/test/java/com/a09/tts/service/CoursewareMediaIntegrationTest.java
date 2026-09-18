@@ -1,8 +1,8 @@
 package com.a09.tts.service;
 
-import com.a09.tts.repository.InMemoryCoursewareProjectRepository;
+import com.a09.tts.repository.TestCoursewareProjectRepository;
 import com.a09.tts.security.UploadSecurityService;
-import com.a09.tts.storage.InMemoryStoredObjectMetadataRepository;
+import com.a09.tts.storage.TestStoredObjectMetadataRepository;
 import com.a09.tts.storage.LocalObjectStorageService;
 import com.a09.tts.storage.ManagedObjectStorageService;
 import org.apache.poi.xslf.usermodel.XMLSlideShow;
@@ -56,10 +56,10 @@ class CoursewareMediaIntegrationTest {
 
         CoursewareProjectService service = new CoursewareProjectService(
                 pptService, ttsService, new UploadSecurityService(),
-                new InMemoryCoursewareProjectRepository(),
+                new TestCoursewareProjectRepository(),
                 new ManagedObjectStorageService(
                         new LocalObjectStorageService(tempDirectory.resolve("objects").toString()),
-                        new InMemoryStoredObjectMetadataRepository()));
+                        new TestStoredObjectMetadataRepository()));
         Path workRoot = tempDirectory.resolve("work");
         ReflectionTestUtils.setField(service, "coursewareDir", workRoot.toString());
         ReflectionTestUtils.setField(service, "ffmpegPath", "ffmpeg");

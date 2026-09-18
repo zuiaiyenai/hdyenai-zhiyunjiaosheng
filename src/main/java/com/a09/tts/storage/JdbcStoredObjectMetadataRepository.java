@@ -1,6 +1,5 @@
 package com.a09.tts.storage;
 
-import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -11,7 +10,6 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-@Profile("!nodb")
 public class JdbcStoredObjectMetadataRepository implements StoredObjectMetadataRepository {
     private static final String COLUMNS = """
             object_key, storage_provider, storage_bucket, content_type, object_size,

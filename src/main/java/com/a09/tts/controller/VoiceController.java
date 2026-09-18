@@ -14,7 +14,6 @@ import com.a09.tts.util.UploadUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
@@ -33,7 +32,6 @@ import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
 @RequestMapping("/voice_library")
-@Profile("!nodb")
 public class VoiceController {
 
     private static final Logger log = LoggerFactory.getLogger(VoiceController.class);

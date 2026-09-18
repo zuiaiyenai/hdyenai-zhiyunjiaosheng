@@ -18,8 +18,8 @@ class PendingFileCleanupServiceTest {
 
     @Test
     void deletesOnlyNormalizedKeysWithinConfiguredRoot() throws Exception {
-        InMemoryPendingFileCleanupRepository repository =
-                new InMemoryPendingFileCleanupRepository();
+        TestPendingFileCleanupRepository repository =
+                new TestPendingFileCleanupRepository();
         PendingFileCleanupService service =
                 new PendingFileCleanupService(repository, uploadRoot.toString());
         Path stored = uploadRoot.resolve("alice").resolve("voice.wav");
@@ -37,8 +37,8 @@ class PendingFileCleanupServiceTest {
 
     @Test
     void retriesPersistedCleanupEntries() throws Exception {
-        InMemoryPendingFileCleanupRepository repository =
-                new InMemoryPendingFileCleanupRepository();
+        TestPendingFileCleanupRepository repository =
+                new TestPendingFileCleanupRepository();
         PendingFileCleanupService service =
                 new PendingFileCleanupService(repository, uploadRoot.toString());
         Path stored = uploadRoot.resolve("alice").resolve("retry.wav");
@@ -54,8 +54,8 @@ class PendingFileCleanupServiceTest {
 
     @Test
     void dropsUnsafePersistedEntryWithoutTouchingOutsideFile() throws Exception {
-        InMemoryPendingFileCleanupRepository repository =
-                new InMemoryPendingFileCleanupRepository();
+        TestPendingFileCleanupRepository repository =
+                new TestPendingFileCleanupRepository();
         PendingFileCleanupService service =
                 new PendingFileCleanupService(repository, uploadRoot.toString());
         Path outside = Files.write(uploadRoot.getParent().resolve("retry-protected.wav"),
@@ -70,8 +70,8 @@ class PendingFileCleanupServiceTest {
 
     @Test
     void prioritizesFreshEntriesOverRepeatedFailures() {
-        InMemoryPendingFileCleanupRepository repository =
-                new InMemoryPendingFileCleanupRepository();
+        TestPendingFileCleanupRepository repository =
+                new TestPendingFileCleanupRepository();
         repository.enqueue(PendingFileCleanupService.VOICE_STORAGE, "alice/old.wav");
         Instant now = Instant.now();
         PendingFileCleanup old = repository.claimBatch(
@@ -84,8 +84,8 @@ class PendingFileCleanupServiceTest {
 
     @Test
     void recoversStaleClaimRetriesAndCompletesIdempotently() {
-        InMemoryPendingFileCleanupRepository repository =
-                new InMemoryPendingFileCleanupRepository();
+        TestPendingFileCleanupRepository repository =
+                new TestPendingFileCleanupRepository();
         repository.enqueue(PendingFileCleanupService.VOICE_STORAGE, "alice/stale.wav");
         Instant claimedAt = Instant.parse("2026-09-13T00:00:00Z");
 

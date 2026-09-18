@@ -9,7 +9,6 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -43,7 +42,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(properties = "app.storage.provider=aliyun-oss")
-@ActiveProfiles("nodb")
 @EnabledIfEnvironmentVariable(named = "ALIYUN_OSS_CAPACITY_TEST", matches = "true")
 class AliyunOssCapacityIntegrationTest {
     private static final long MIB = 1024L * 1024L;

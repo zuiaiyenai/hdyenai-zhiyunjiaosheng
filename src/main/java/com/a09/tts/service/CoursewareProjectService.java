@@ -10,9 +10,6 @@ import com.a09.tts.security.UploadSecurityService.Type;
 import com.a09.tts.repository.CoursewareProjectRepository;
 import com.a09.tts.repository.CoursewareProjectRepository.ProjectData;
 import com.a09.tts.repository.CoursewareProjectRepository.RevisionData;
-import com.a09.tts.repository.InMemoryCoursewareProjectRepository;
-import com.a09.tts.storage.InMemoryStoredObjectMetadataRepository;
-import com.a09.tts.storage.LocalObjectStorageService;
 import com.a09.tts.storage.ManagedObjectStorageService;
 import com.a09.tts.storage.ObjectStorageKeys;
 import com.a09.tts.storage.StoredObjectMetadataRepository.Metadata;
@@ -98,16 +95,6 @@ public class CoursewareProjectService {
                                     ManagedObjectStorageService objectStorage) {
         this(pptService, ttsService, uploadSecurity, projectRepository,
                 new ExternalProcessRunner(Duration.ofMinutes(10)), objectStorage);
-    }
-
-    public CoursewareProjectService(PPTService pptService, TTSService ttsService,
-                                    UploadSecurityService uploadSecurity) {
-        this(pptService, ttsService, uploadSecurity, new InMemoryCoursewareProjectRepository(),
-                testStorage());
-    }
-
-    public CoursewareProjectService(PPTService pptService, TTSService ttsService) {
-        this(pptService, ttsService, new UploadSecurityService());
     }
 
     public ProjectView create(MultipartFile file, String owner) throws IOException {
@@ -804,13 +791,6 @@ public class CoursewareProjectService {
 
     private String normalizeOwner(String owner) {
         return owner == null || owner.isBlank() ? "anonymous" : owner;
-    }
-
-    private static ManagedObjectStorageService testStorage() {
-        Path root = Path.of(System.getProperty("java.io.tmpdir"), "fctts-courseware-tests");
-        return new ManagedObjectStorageService(
-                new LocalObjectStorageService(root.toString()),
-                new InMemoryStoredObjectMetadataRepository());
     }
 
     @FunctionalInterface

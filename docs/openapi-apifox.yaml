@@ -178,7 +178,7 @@ paths:
             schema: {$ref: '#/components/schemas/VoiceUpdate'}
       responses:
         '200':
-          description: 数据库模式返回消息对象，nodb 模式返回更新后的 Voice
+          description: 返回声音样本更新结果
           content:
             application/json:
               schema:
@@ -398,7 +398,7 @@ paths:
         - $ref: '#/components/parameters/Size'
       responses:
         '200':
-          description: 历史记录；db 与 nodb 模式字段可能不同
+          description: 从 MySQL 分页返回评测历史记录
           content:
             application/json:
               schema: {type: object, additionalProperties: true}

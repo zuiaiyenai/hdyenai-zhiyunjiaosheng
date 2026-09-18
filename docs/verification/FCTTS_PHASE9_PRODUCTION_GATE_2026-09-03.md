@@ -44,7 +44,7 @@ With application port 18081, management port 18091, and external services requir
 
 ## Stability gate
 
-- Mode: nodb, authenticated read-only voices/tasks mix.
+- Mode: legacy in-memory profile, authenticated read-only voices/tasks mix.
 - Duration: 600.013 seconds.
 - Concurrency: 20.
 - Requests: 1,716,848.
@@ -52,7 +52,7 @@ With application port 18081, management port 18091, and external services requir
 - Throughput: 2,861.35 requests/second.
 - Latency: p50 6.7 ms, p95 9.88 ms, p99 11.75 ms, maximum 38.7 ms.
 - Thresholds: at least 100,000 requests and at most 0.5% errors; passed.
-- Boundary: this local nodb read-only result does not represent MySQL, Redis, upload, or GPU inference capacity.
+- Boundary: this historical local read-only result did not exercise MySQL, Redis, upload, or GPU inference capacity and must not be reused as current database evidence.
 
 ## Fault injection
 

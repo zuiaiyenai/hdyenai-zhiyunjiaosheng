@@ -8,7 +8,7 @@ import com.a09.tts.service.PPTService;
 import com.a09.tts.service.SoundCloneService;
 import com.a09.tts.service.SpeakingPracticeService;
 import com.a09.tts.service.VideoVoiceSwapService;
-import com.a09.tts.storage.InMemoryStoredObjectMetadataRepository;
+import com.a09.tts.storage.TestStoredObjectMetadataRepository;
 import com.a09.tts.storage.LocalObjectStorageService;
 import com.a09.tts.storage.ManagedObjectStorageService;
 import com.a09.tts.storage.ObjectStorageKeys;
@@ -51,7 +51,7 @@ class MediaStreamingMemoryIntegrationTest {
     private void verifySize(long size) throws Exception {
         ManagedObjectStorageService storage = new ManagedObjectStorageService(
                 new LocalObjectStorageService(root.resolve("objects").toString()),
-                new InMemoryStoredObjectMetadataRepository());
+                new TestStoredObjectMetadataRepository());
         SparseVideoService videoService = new SparseVideoService(size);
         ObjectMapper objectMapper = new ObjectMapper();
         TaskWorkDispatcher dispatcher = new TaskWorkDispatcher(

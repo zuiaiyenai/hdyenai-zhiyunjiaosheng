@@ -90,7 +90,7 @@ Environment-gated tests remain explicit; the Phase 6 MySQL test was also run sep
 | Voice delete ordering | one delete endpoint | High | owner check remains in controller; after-commit cleanup tested |
 | Pending cleanup worker | upload rollback and voice delete | High | only relative keys; all deletes use root-bounded helper |
 | Project/task pagination | two new list endpoints | Medium | owner filtering occurs in repository query |
-| Voice optional pagination | four DB/nodb list/search paths | Medium | response bounded; scale risk recorded above |
+| Voice optional pagination | historical database and in-memory list/search paths | Medium | response bounded; the in-memory runtime path has since been removed |
 
 ## Historical Context
 

@@ -1,7 +1,7 @@
 package com.a09.tts.service;
 
 import com.a09.tts.service.impl.SubtitleServiceImpl;
-import com.a09.tts.storage.InMemoryStoredObjectMetadataRepository;
+import com.a09.tts.storage.TestStoredObjectMetadataRepository;
 import com.a09.tts.storage.LocalObjectStorageService;
 import com.a09.tts.storage.ManagedObjectStorageService;
 import org.junit.jupiter.api.Test;
@@ -20,7 +20,7 @@ class SubtitleServiceObjectStorageTest {
     void storesSubtitleBesideOwnerScopedAudioObject() throws Exception {
         ManagedObjectStorageService storage = new ManagedObjectStorageService(
                 new LocalObjectStorageService(root.toString()),
-                new InMemoryStoredObjectMetadataRepository());
+                new TestStoredObjectMetadataRepository());
         String audioKey = "courseware/alice/project/narration.wav";
         storage.storeBytes("alice", audioKey, new byte[]{1, 2, 3}, "audio/wav");
 

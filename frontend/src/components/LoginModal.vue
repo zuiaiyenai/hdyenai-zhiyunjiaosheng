@@ -4,8 +4,8 @@ import { connection, request, saveConnection } from '../services/api'
 
 const props = defineProps({ open: Boolean })
 const emit = defineEmits(['close', 'success', 'message'])
-const username = ref('admin')
-const password = ref('admin123')
+const username = ref('')
+const password = ref('')
 const baseUrl = ref(connection.baseUrl)
 const loading = ref(false)
 

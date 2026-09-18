@@ -7,8 +7,6 @@ import com.a09.tts.security.UploadSecurityService.Type;
 import com.a09.tts.service.ASRService;
 import com.a09.tts.service.AccessibilityService;
 import com.a09.tts.service.MoonshotChatClient;
-import com.a09.tts.storage.InMemoryStoredObjectMetadataRepository;
-import com.a09.tts.storage.LocalObjectStorageService;
 import com.a09.tts.storage.ManagedObjectStorageService;
 import com.a09.tts.storage.ObjectStorageKeys;
 import com.a09.tts.storage.StoredObjectMetadataRepository.Metadata;
@@ -52,10 +50,6 @@ public class AccessibilityServiceImpl implements AccessibilityService {
         this.moonshotChatClient = moonshotChatClient;
         this.uploadSecurity = uploadSecurity;
         this.objectStorage = objectStorage;
-    }
-
-    public AccessibilityServiceImpl(MoonshotChatClient moonshotChatClient) {
-        this(moonshotChatClient, new UploadSecurityService(), testStorage());
     }
 
     /**
@@ -196,14 +190,6 @@ public class AccessibilityServiceImpl implements AccessibilityService {
     private String newNoteId() {
         return LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
                 + "-" + UUID.randomUUID().toString().substring(0, 8);
-    }
-
-    private static ManagedObjectStorageService testStorage() {
-        return new ManagedObjectStorageService(
-                new LocalObjectStorageService(
-                        java.nio.file.Path.of(System.getProperty("java.io.tmpdir"),
-                                "fctts-accessibility-tests").toString()),
-                new InMemoryStoredObjectMetadataRepository());
     }
 
     /**

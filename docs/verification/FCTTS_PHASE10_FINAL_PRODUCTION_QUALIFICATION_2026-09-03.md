@@ -77,7 +77,7 @@ No Linux filesystem permissions, Linux FFmpeg/ffprobe installation, image OS/arc
 
 ### Phase 9 stateless/read-only baseline
 
-- nodb, authenticated read-only mix, 600.013 seconds, concurrency 20.
+- Legacy in-memory profile, authenticated read-only mix, 600.013 seconds, concurrency 20; this is not MySQL evidence.
 - 1,716,848 requests, 0 errors, 2,861.35 requests/s.
 - p50 6.70 ms, p95 9.88 ms, p99 11.75 ms.
 

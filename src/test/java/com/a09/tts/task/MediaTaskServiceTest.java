@@ -11,7 +11,7 @@ import com.a09.tts.service.PPTService;
 import com.a09.tts.service.SoundCloneService;
 import com.a09.tts.service.SpeakingPracticeService;
 import com.a09.tts.service.VideoVoiceSwapService;
-import com.a09.tts.storage.InMemoryStoredObjectMetadataRepository;
+import com.a09.tts.storage.TestStoredObjectMetadataRepository;
 import com.a09.tts.storage.LocalObjectStorageService;
 import com.a09.tts.storage.ManagedObjectStorageService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -39,7 +39,7 @@ class MediaTaskServiceTest {
     void stagesInputRunsAsrStoresResultAndCleansInput() throws Exception {
         ManagedObjectStorageService storage = new ManagedObjectStorageService(
                 new LocalObjectStorageService(root.toString()),
-                new InMemoryStoredObjectMetadataRepository());
+                new TestStoredObjectMetadataRepository());
         ObjectMapper objectMapper = new ObjectMapper();
         ASRService asr = mock(ASRService.class);
         when(asr.transcribeDetailed(org.mockito.ArgumentMatchers.anyString(),
@@ -53,7 +53,7 @@ class MediaTaskServiceTest {
                 mock(CoursewareProjectService.class), objectMapper,
                 TaskResourceBulkheads.unrestricted());
         AsyncTaskService tasks = new AsyncTaskService(
-                new InMemoryTaskRepository(), dispatcher, objectMapper, 1,
+                new TestTaskRepository(), dispatcher, objectMapper, 1,
                 Duration.ofMillis(5), Duration.ofSeconds(5), Duration.ofMillis(20),
                 Duration.ofMillis(100), Duration.ofMillis(20), Duration.ofMillis(10),
                 Duration.ofMillis(100), Duration.ofSeconds(1), 2,

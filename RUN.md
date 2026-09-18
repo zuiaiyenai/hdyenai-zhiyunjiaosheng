@@ -8,10 +8,10 @@
 .\launch.ps1
 ```
 
-- 检测到 `config/application-local.yml`：启动数据库模式。
-- 未检测到该文件：自动启动免数据库演示模式。
+- 启动前必须存在 `config/application-local.yml`，其中提供 MySQL 与 JWT 配置。
+- 缺少配置或 MySQL 不可连接时启动失败，不会切换到内存存储。
 
-启动成功后访问：http://localhost:8081
+启动成功后由 Nginx 提供页面入口：http://127.0.0.1:8080；后端 API/WS 端口为 8081。
 
 需要安装 JDK 17 和 Maven 3.9+，并确保 `java`、`mvn` 命令已加入 PATH。
 
@@ -19,17 +19,15 @@
 
 1. 用 IDEA 打开项目根目录，并以 Maven 项目加载 `pom.xml`。
 2. Project SDK 选择 JDK 17。
-3. 直接运行 `com.a09.tts.TtsApplication`。
+3. 复制并填写 `config/application-local.yml.example`，使用仓库中的 `TtsApplication (dev)` 运行配置启动 `com.a09.tts.TtsApplication`。
 
-未指定 Profile 时默认进入 `nodb` 演示模式，可直接打开
-`http://localhost:8081`，无需 MySQL。需要 Redis 时，在 IDEA 的 Run
-Configuration → Environment variables 中加入：
+IDEA 启动同样必须能连接 MySQL。需要 Redis 时，在 IDEA 的 Run Configuration → Environment variables 中加入：
 
 ```text
 REDIS_ENABLED=true;REDIS_HOST=127.0.0.1;REDIS_PASSWORD=你的Redis密码;REDIS_DATABASE=9
 ```
 
-## 数据库模式
+## MySQL 与 Flyway
 
 先在 MySQL 中创建数据库：
 
@@ -60,7 +58,7 @@ $env:DB_NAME='zhiyunjiaos'
 $env:DB_USERNAME='你的MySQL用户名'
 $env:DB_PASSWORD='你的MySQL密码'
 $env:JWT_SECRET='至少32位的随机字符串'
-.\launch.ps1 -Mode db
+.\launch.ps1
 ```
 
 该本地配置已被 `.gitignore` 忽略，不会提交密码或密钥。
@@ -74,27 +72,13 @@ Flyway 会在第一次连接全新空库时自动执行
 `V1__init_schema.sql` 一致，再仅为首次受控启动设置
 `FLYWAY_BASELINE_ON_MIGRATE=true`；成功生成历史记录后立即取消该变量。
 
-启动数据库模式：
+启动后端：
 
 ```powershell
-.\launch.ps1 -Mode db
+.\launch.ps1
 ```
 
-## 免数据库模式
-
-未创建本地配置时会自动进入该模式。直接从 IDEA 启动且未指定 Profile 时也默认使用
-`nodb`，也可强制启动：
-
-```powershell
-.\launch.ps1 -Mode nodb
-```
-
-演示账号：
-
-- `admin / admin123`
-- `demo / demo123`
-
-该模式的数据只保存在内存中，重启后注册用户会丢失。
+MySQL 是唯一业务持久化来源。用户、Refresh Token、声音元数据、口语历史、课件项目、异步任务、对象元数据和文件清理队列都写入数据库；数据库不可用时不会返回伪造成功结果。
 
 ## 可选功能
 
@@ -244,7 +228,7 @@ Keep the application and management ports separate in production. The Docker man
 - `/actuator/prometheus` exports Prometheus text metrics.
 - `fctts_external_service_up{service="gpt-sovits|funasr"}` reports external speech service availability.
 
-Set `EXTERNAL_SERVICES_REQUIRED=true` for the production gate. It remains false by default so missing speech services do not block nodb development.
+Set `EXTERNAL_SERVICES_REQUIRED=true` for the production gate. It remains false by default so missing speech services do not block backend development; this setting does not make MySQL optional.
 
 ~~~powershell
 Copy-Item .env.example .env

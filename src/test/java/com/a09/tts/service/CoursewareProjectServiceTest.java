@@ -3,9 +3,9 @@ package com.a09.tts.service;
 import com.a09.tts.repository.CoursewareProjectRepository.ProjectData;
 import com.a09.tts.repository.CoursewareProjectRepository;
 import com.a09.tts.repository.CoursewareProjectRepository.RevisionData;
-import com.a09.tts.repository.InMemoryCoursewareProjectRepository;
+import com.a09.tts.repository.TestCoursewareProjectRepository;
 import com.a09.tts.security.UploadSecurityService;
-import com.a09.tts.storage.InMemoryStoredObjectMetadataRepository;
+import com.a09.tts.storage.TestStoredObjectMetadataRepository;
 import com.a09.tts.storage.LocalObjectStorageService;
 import com.a09.tts.storage.ManagedObjectStorageService;
 import com.a09.tts.service.CoursewareProjectService.DownloadArtifact;
@@ -47,8 +47,8 @@ class CoursewareProjectServiceTest {
 
     @TempDir
     Path tempDirectory;
-    private final InMemoryStoredObjectMetadataRepository objectMetadata =
-            new InMemoryStoredObjectMetadataRepository();
+    private final TestStoredObjectMetadataRepository objectMetadata =
+            new TestStoredObjectMetadataRepository();
 
     @Test
     void preparesUploadThenGeneratesInitialScriptFromStoredWorkingCopy() throws Exception {
@@ -56,7 +56,7 @@ class CoursewareProjectServiceTest {
         when(pptService.processPptAndGenerateContent(
                 any(Path.class), eq("异步课件.pptx"))).thenReturn("异步生成讲稿");
         CoursewareProjectService service = service(
-                pptService, new InMemoryCoursewareProjectRepository());
+                pptService, new TestCoursewareProjectRepository());
         MockMultipartFile file = new MockMultipartFile(
                 "file", "异步课件.pptx",
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -85,7 +85,7 @@ class CoursewareProjectServiceTest {
                 anyDouble(), any(OutputStream.class));
 
         CoursewareProjectService service = service(
-                pptService, ttsService, new InMemoryCoursewareProjectRepository());
+                pptService, ttsService, new TestCoursewareProjectRepository());
 
         MockMultipartFile ppt = new MockMultipartFile("file", "人工智能导论.pptx",
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -132,7 +132,7 @@ class CoursewareProjectServiceTest {
         when(pptService.processPptAndGenerateContent(any()))
                 .thenReturn("当前使用人数较多，AI 服务暂时繁忙，请稍后重试。");
         CoursewareProjectService service = service(
-                pptService, mock(TTSService.class), new InMemoryCoursewareProjectRepository());
+                pptService, mock(TTSService.class), new TestCoursewareProjectRepository());
 
         MockMultipartFile ppt = new MockMultipartFile("file", "失败示例.pptx",
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -147,7 +147,7 @@ class CoursewareProjectServiceTest {
     void reloadsProjectAndRevisionsFromRepositoryAfterServiceRestart() throws Exception {
         PPTService pptService = mock(PPTService.class);
         when(pptService.processPptAndGenerateContent(any())).thenReturn("第一版讲稿");
-        InMemoryCoursewareProjectRepository repository = new InMemoryCoursewareProjectRepository();
+        TestCoursewareProjectRepository repository = new TestCoursewareProjectRepository();
         CoursewareProjectService first = service(pptService, repository);
         MockMultipartFile ppt = new MockMultipartFile("file", "重启恢复.pptx",
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -176,7 +176,7 @@ class CoursewareProjectServiceTest {
     void reloadsFreshStateWrittenByAnotherServiceInstance() throws Exception {
         PPTService pptService = mock(PPTService.class);
         when(pptService.processPptAndGenerateContent(any())).thenReturn("第一版讲稿");
-        InMemoryCoursewareProjectRepository repository = new InMemoryCoursewareProjectRepository();
+        TestCoursewareProjectRepository repository = new TestCoursewareProjectRepository();
         CoursewareProjectService first = service(pptService, repository);
         CoursewareProjectService second = service(pptService, repository);
         ProjectView created = first.create(new MockMultipartFile(
@@ -192,7 +192,7 @@ class CoursewareProjectServiceTest {
 
     @Test
     void doesNotMarkAnotherInstancesProcessingProjectAsFailed() {
-        InMemoryCoursewareProjectRepository repository = new InMemoryCoursewareProjectRepository();
+        TestCoursewareProjectRepository repository = new TestCoursewareProjectRepository();
         Instant now = Instant.now();
         repository.save(new ProjectData(
                 "interrupted", "alice", "中断项目", "PROCESSING",
@@ -213,7 +213,7 @@ class CoursewareProjectServiceTest {
 
     @Test
     void rejectsPersistedPathTraversalDuringReload() {
-        InMemoryCoursewareProjectRepository repository = new InMemoryCoursewareProjectRepository();
+        TestCoursewareProjectRepository repository = new TestCoursewareProjectRepository();
         Instant now = Instant.now();
         repository.save(new ProjectData(
                 "unsafe", "alice", "非法项目", "SUCCEEDED",
@@ -228,7 +228,7 @@ class CoursewareProjectServiceTest {
     void paginatesProjectsWithinOwnerBoundary() throws Exception {
         PPTService pptService = mock(PPTService.class);
         when(pptService.processPptAndGenerateContent(any())).thenReturn("分页测试讲稿");
-        InMemoryCoursewareProjectRepository repository = new InMemoryCoursewareProjectRepository();
+        TestCoursewareProjectRepository repository = new TestCoursewareProjectRepository();
         CoursewareProjectService service = service(pptService, repository);
 
         service.create(new MockMultipartFile("file", "alice-1.pptx",

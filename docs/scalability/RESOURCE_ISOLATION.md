@@ -69,7 +69,7 @@ Phase 6 为 TTS、ASR、FFmpeg 和课件任务增加了可配置的进程内 bul
 2026-09-13 的本地验证结果：
 
 - 单元测试覆盖资源间隔离、同线程可重入、复合资源固定顺序、饱和拒绝指标、worker defer 不消耗 attempts，以及等待资源时关停不消耗 attempts。
-- Spring `nodb` context 启动通过，证明多构造器组件的唯一 `@Autowired` 注入入口和配置绑定可用。
+- 历史 Spring 轻量上下文曾验证构造器注入和配置绑定；它不构成当前 MySQL 启动证据，当前结果以最新数据库验收为准。
 - MySQL 5.7.26 专用 `tts_phase6_resource_verify_20260913_0427` schema 中，V1→V5→V8 迁移、双 Repository 原子领取、`RESOURCE_SATURATED` 持久化、attempts 回退和重新领取通过；测试后该 schema 已精确删除，业务 schema `zhiyunjiaos` 仍存在。
 - 完整 Java 回归：116 tests，0 failures，0 errors，6 skipped；跳过项包含必须显式启用的真实外部服务和隔离 MySQL 集成测试，后者已按上一项单独运行通过。
 - 前端 Vite 生产构建通过；`git diff --check` 通过。

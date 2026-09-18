@@ -2,7 +2,6 @@ package com.a09.tts.service.impl;
 
 import com.a09.tts.api.PageResult;
 import com.a09.tts.api.Pagination;
-import com.a09.tts.pojo.SpeakingPracticeHistory;
 import com.a09.tts.service.ASRService;
 import com.a09.tts.service.DialogueSessionStore;
 import com.a09.tts.service.SpeakingPracticeService;
@@ -39,14 +38,11 @@ public class SpeakingPracticeServiceImpl implements SpeakingPracticeService {
     @Autowired(required = false)
     private ASRService asrService;
 
-    @Autowired(required = false)
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Value("${app.speaking-dir:uploads/speaking}")
     private String speakingDir;
-
-    // 无数据库模式下按用户隔离历史，避免单例 Service 将不同用户数据混在一起。
-    private final Map<String, SpeakingPracticeHistory> historyByUser = new java.util.concurrent.ConcurrentHashMap<>();
 
     // 多轮对话场景
     private static final Map<String, String[]> DIALOGUE_SCENARIOS = new LinkedHashMap<>();
@@ -135,20 +131,13 @@ public class SpeakingPracticeServiceImpl implements SpeakingPracticeService {
             double correctnessRate = accuracy;
 
             Map<String, Object> historyData;
-            if (jdbcTemplate == null) {
-                SpeakingPracticeHistory history = historyByUser.computeIfAbsent(
-                        owner, ignored -> new SpeakingPracticeHistory());
-                history.addRecord(fluency, pronunciation, accuracy);
-                historyData = localHistoryData(history);
-            } else {
-                try {
-                    saveHistoryToDB(sessionId, owner, referenceText, userSpeech, fluency,
-                            pronunciation, accuracy, correctnessRate, mistakes, mode, language);
-                    historyData = loadHistoryData(owner);
-                } catch (Exception exception) {
-                    log.error("口语评测历史读写失败", exception);
-                    return historyUnavailable();
-                }
+            try {
+                saveHistoryToDB(sessionId, owner, referenceText, userSpeech, fluency,
+                        pronunciation, accuracy, correctnessRate, mistakes, mode, language);
+                historyData = loadHistoryData(owner);
+            } catch (Exception exception) {
+                log.error("口语评测历史读写失败", exception);
+                return historyUnavailable();
             }
 
             // 生成个性化反馈
@@ -326,14 +315,6 @@ public class SpeakingPracticeServiceImpl implements SpeakingPracticeService {
         return historyData;
     }
 
-    private Map<String, Object> localHistoryData(SpeakingPracticeHistory history) {
-        Map<String, Object> historyData = new LinkedHashMap<>();
-        historyData.put("fluency_trend", history.getFluencyScores());
-        historyData.put("pronunciation_trend", history.getPronunciationScores());
-        historyData.put("accuracy_trend", history.getAccuracyScores());
-        return historyData;
-    }
-
     private double score(Map<String, Object> row, String column) {
         Object value = row.get(column);
         if (!(value instanceof Number number)) {
@@ -358,13 +339,6 @@ public class SpeakingPracticeServiceImpl implements SpeakingPracticeService {
         String owner = normalizeUsername(username);
         int page = Pagination.page(pageValue);
         int size = Pagination.size(sizeValue);
-        if (jdbcTemplate == null) {
-            SpeakingPracticeHistory history = historyByUser.computeIfAbsent(
-                    owner, ignored -> new SpeakingPracticeHistory());
-            return ResponseEntity.ok(Map.of(
-                    "history", history, "page", page, "size", size,
-                    "hasNext", false, "message", "数据库未连接，仅返回内存数据"));
-        }
         try {
             int offset = Pagination.offset(page, size);
             List<Map<String, Object>> records;

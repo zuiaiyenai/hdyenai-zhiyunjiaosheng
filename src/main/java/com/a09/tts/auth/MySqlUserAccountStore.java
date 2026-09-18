@@ -2,13 +2,11 @@ package com.a09.tts.auth;
 
 import com.a09.tts.mapper.UserMapper;
 import com.a09.tts.pojo.User;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
 
 @Component
-@Profile("!nodb")
 public class MySqlUserAccountStore implements UserAccountStore {
     private final UserMapper userMapper;
 

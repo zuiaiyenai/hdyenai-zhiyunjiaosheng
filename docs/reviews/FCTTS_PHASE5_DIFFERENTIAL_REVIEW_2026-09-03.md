@@ -33,8 +33,8 @@ Key metrics:
 | Database migration | `V3__async_task.sql` | Medium | 1 repository |
 
 The previous synchronous courseware APIs remain available. New asynchronous optimize, audio, and
-video endpoints return a task identifier. Task state is stored in MySQL in database mode and in the
-existing nodb in-memory profile otherwise.
+video endpoints return a task identifier. At the time of this historical review, task state used
+MySQL in the formal path and a legacy in-memory profile in the demo path; that demo path has since been removed.
 
 ## 3. Findings
 

@@ -10,7 +10,7 @@
 - **课件生产链路完整：** 支持读取 PPT/PPTX、生成和修订讲稿、生成课件音频与虚拟形象视频，并保留项目状态、版本和成果文件。
 - **音视频处理可追踪：** 视频换声支持字幕预览与修订；课件优化、音频和视频等耗时操作通过异步任务暴露进度、结果、失败和取消状态。
 - **安全边界明确：** 使用 JWT、BCrypt 和登录限流保护账号，通过用户上下文、资源归属、上传类型与路径校验隔离数据和文件。
-- **渐进式运行：** 默认可使用 `nodb` 模式演示，也可接入 MySQL、Redis、GPT-SoVITS、FunASR、Moonshot/Kimi 和阿里云 NLS。
+- **数据库持久化：** MySQL 与 Flyway 是后端必需基础设施；Redis、GPT-SoVITS、FunASR、Moonshot/Kimi 和阿里云 NLS 按各自功能边界接入。
 - **具备运维入口：** 仓库提供 Flyway、Actuator、Prometheus、Docker Compose、CI 与生产门禁脚本；生产结论仍须以目标环境实测为准。
 
 ## 一、总体架构
@@ -40,7 +40,7 @@ flowchart TB
 | --- | --- | --- |
 | Vue/Vite Web 前端 | 登录、录音、上传、播放、编辑、状态查询和结果展示 | `vs/` 是正式源码，Nginx 在 `127.0.0.1:8080` 托管 `vs/dist`；Spring Boot 8081 仅提供 API/WS |
 | Spring Boot 应用 | 鉴权、业务编排、用户隔离、任务状态、错误处理和外部调用 | 外部 AI 或语音服务不拥有本地业务状态 |
-| MySQL | 用户、声音、练习历史、课件项目和任务等长期数据 | `nodb` 模式不依赖数据库 |
+| MySQL | 用户、声音、练习历史、课件项目和任务等长期数据 | 必需依赖；连接失败时应用启动失败或数据库请求明确失败 |
 | Redis | 音色缓存和短期情景对话会话 | 未启用时使用进程内实现，不承担长期持久化 |
 | 文件目录或持久卷 | 受控上传文件及音视频成果 | 访问须经过类型、归属和路径校验 |
 | 外部 AI/语音服务 | 合成、识别、复刻和文本生成 | 未配置或不可用时，只影响依赖它的功能 |
@@ -133,29 +133,18 @@ flowchart LR
 
 JDK 17、Maven 3.9+；Compose 模式还需要 Docker Engine 与 Docker Compose v2。只有运行仓库内 FunASR 服务时才需要 Python 3.12 和本地模型。
 
-### 7.2 推荐：免数据库演示模式
-
-```powershell
-./launch.ps1 -Mode nodb
-```
-
-后端启动后按 [本地开发与演示启动](docs/LOCAL_DEVELOPMENT.md) 构建并启动 Nginx，浏览器统一访问 <http://127.0.0.1:8080>。8081 是 API/WS 端口，不再作为页面入口。演示账号：
-
-- `admin / admin123`
-- `demo / demo123`
-
-`nodb` 模式的数据保存在内存中，进程重启后不保证保留，仅适合本地演示和基础验证。
-
-### 7.3 数据库模式
+### 7.2 本地启动
 
 ```powershell
 Copy-Item config/application-local.yml.example config/application-local.yml
-./launch.ps1 -Mode db
+./launch.ps1
 ```
 
-填写 MySQL 与 JWT 配置，或提供 `DB_HOST`、`DB_PORT`、`DB_NAME`、`DB_USERNAME`、`DB_PASSWORD`、`JWT_SECRET` 等环境变量。首次连接全新空库时，Flyway 会自动迁移；数据库模式不创建默认用户，首次使用需注册。
+填写 MySQL 与 JWT 配置，或提供 `DB_HOST`、`DB_PORT`、`DB_NAME`、`DB_USERNAME`、`DB_PASSWORD`、`JWT_SECRET` 等环境变量。首次连接全新空库时，Flyway 会自动迁移；应用不创建默认用户，首次使用需注册。MySQL 不可连接时启动会失败，不会切换到内存存储。
 
-### 7.4 Docker Compose
+后端启动后按 [本地开发与演示启动](docs/LOCAL_DEVELOPMENT.md) 构建并启动 Nginx，浏览器统一访问 <http://127.0.0.1:8080>。8081 是 API/WS 端口，不再作为页面入口。
+
+### 7.3 Docker Compose
 
 ```powershell
 Copy-Item .env.example .env
@@ -166,7 +155,7 @@ docker compose ps
 
 先将 `.env` 中的数据库、Redis 和 JWT 占位值替换为本地随机值。Compose 启动 MySQL、Redis 和后端；GPT-SoVITS 与 FunASR 默认仍是宿主机外部服务。
 
-### 7.5 构建与测试
+### 7.4 构建与测试
 
 ```powershell
 mvn test

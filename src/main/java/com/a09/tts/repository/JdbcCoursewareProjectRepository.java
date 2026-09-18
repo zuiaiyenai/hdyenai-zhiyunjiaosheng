@@ -1,6 +1,5 @@
 package com.a09.tts.repository;
 
-import org.springframework.context.annotation.Profile;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -13,7 +12,6 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-@Profile("!nodb")
 public class JdbcCoursewareProjectRepository implements CoursewareProjectRepository {
     private static final String PROJECT_COLUMNS = """
             project_id, owner_username, project_name, status, source_path, output_path, file_name,

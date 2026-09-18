@@ -1,14 +1,12 @@
 package com.a09.tts.auth;
 
 import com.a09.tts.mapper.RefreshTokenMapper;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.Optional;
 
 @Component
-@Profile("!nodb")
 public class MySqlRefreshTokenStore implements RefreshTokenStore {
     private final RefreshTokenMapper mapper;
 

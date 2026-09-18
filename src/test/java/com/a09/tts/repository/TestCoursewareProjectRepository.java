@@ -1,8 +1,6 @@
 package com.a09.tts.repository;
 
-import org.springframework.context.annotation.Profile;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -10,9 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
-@Repository
-@Profile("nodb")
-public class InMemoryCoursewareProjectRepository implements CoursewareProjectRepository {
+public class TestCoursewareProjectRepository implements CoursewareProjectRepository {
     private final ConcurrentHashMap<String, ProjectData> projects = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ConcurrentHashMap<Integer, RevisionData>> revisions =
             new ConcurrentHashMap<>();

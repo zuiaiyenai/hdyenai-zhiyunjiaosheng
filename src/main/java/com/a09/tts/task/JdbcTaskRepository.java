@@ -1,7 +1,6 @@
 package com.a09.tts.task;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -19,7 +18,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-@Profile("!nodb")
 public class JdbcTaskRepository implements TaskRepository {
     private static final String COLUMNS = """
             task_id, owner_username, task_type, status, progress, payload_json,

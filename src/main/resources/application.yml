@@ -8,8 +8,6 @@ spring:
   mvc:
     async:
       request-timeout: "30m"
-  profiles:
-    default: nodb
   data:
     redis:
       host: "${REDIS_HOST:127.0.0.1}"

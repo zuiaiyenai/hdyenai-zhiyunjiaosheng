@@ -65,7 +65,7 @@
 | Spring Cache | `VoiceServiceImpl.java:49-61,90-100,136-138` 缓存音色列表和详情；Redis TTL 为 10/30 分钟。 | 列表缓存的是无界结果；`allEntries=true` 是粗粒度失效；当前没有命中率和缓存击穿证据。 |
 | async executor | `AsyncTaskService.java:53-85` 配置 core=2、max=4、queue=20、timeout=15m，并暴露 executor metrics。 | 所有任务类型共用一个池；去重、配额、锁、Future 都是进程内状态；不是多 worker 模型。 |
 | task persistence | `JdbcTaskRepository.java:27-76` 通过 upsert 保存任务快照；启动时把所有 PENDING/RUNNING 标记失败。 | 没有 payload、attempts、available_at、heartbeat、worker_id、version、原子 claim、重试和 stale recovery。 |
-| JVM 本地状态 | 任务、课件状态、WebSocket client、口语趋势、Redis fallback 限流，以及 nodb repositories 使用 Map。 | 多实例之间不共享，重启丢失或产生不同视图；部分直接参与业务正确性。 |
+| JVM 本地状态 | 历史快照曾包含任务、课件、口语趋势与内存仓库；当前仍有 WebSocket client、执行线程跟踪和 Redis 限流降级状态。 | 当前保留项不作为 MySQL 业务持久化替代；多实例边界仍需按具体组件验证。 |
 | 文件存储 | `ObjectStorageService` 已覆盖新音色上传/试听/删除；OSS client 有连接/读取/请求超时和最大连接数。 | 课件、视频、字幕、笔记、口语、ASR 临时文件仍直接使用 `Path/Files`；默认 provider 仍是 local。 |
 | GPT-SoVITS | `TTSServiceImpl.java:54-120` 同步 block 最长 10 分钟，非流式结果聚合为 `byte[]`；最大内存 codec 为 50 MiB。 | 没有并发信号量、队列、GPU 容量或熔断；参考音色仍依赖节点本地路径。 |
 | FunASR | `ASRServiceImpl.java:48-78` 从本地文件同步 multipart 调用，RestTemplate connect/read timeout 为 30/60 秒。 | 没有并发信号量、队列或异步任务；请求线程和本地临时文件生命周期耦合。 |
@@ -84,7 +84,7 @@
 | CAP-001 单实例入口 | Nginx 只有 `127.0.0.1:8081` 一个 upstream，Compose 也只有一个 backend service（`nginx.conf:60-97`; `docker-compose.yml:40-89`）。 | 无法负载均衡或摘除故障节点。 | 普通流量可能可用，但一次后端重启即整体中断。 | 单节点 CPU/heap/Tomcat 任一饱和即全站抖动。 | 200 active 没有横向扩容和故障转移路径。 | CRITICAL | Phase 10 配置 backend-1/backend-2 upstream、健康检查与失败切换，并做双实例验证。 |
 | CAP-002 Tomcat 容量未预算 | 只设置 server port，未设置线程、连接、accept queue（`application.yml:38-39`）。 | 实际默认值与长请求占用共同决定排队，但当前不可见、未定标。 | 混入少量长请求即可放大尾延迟。 | 可能线程耗尽或 accept queue 拒绝。 | 无法从注册用户数推导安全 active users。 | HIGH | 先按 workload 测 Tomcat busy/current/max、connections 和 rejected，再设置有依据的边界；不得仅调大线程池。 |
 | CAP-003 Hikari 容量未预算 | 只配置 3 秒 connection timeout（`application.yml:14-20`）。 | 池大小、MySQL max connections 与 Tomcat 并发没有联合预算。 | 短查询大概率可用，但尚无并发证据。 | DB 慢查询会导致连接等待和请求堆积。 | 多实例会把总连接数乘以实例数，可能打满 MySQL。 | HIGH | Phase 1 建连接预算；Phase 7 用真实 SQL/EXPLAIN 与 metrics 定标；Phase 10 校验两实例总池。 |
-| CAP-004 默认 nodb / 进程内仓库 | 默认 profile 是 `nodb`（`application.yml:4-5`）；用户、音色、任务、课件、清理队列由内存实现接管。 | 数据随重启丢失，节点间不一致。 | 演示可用，重启会丢状态。 | 多节点产生彼此独立的数据世界。 | 完全不适合作为 200 active 场景。 | HIGH | 生产/压测显式使用 DB profile，并在启动时 fail-fast；nodb 仅保留开发演示。 |
+| CAP-004 进程内业务仓库（已整改） | 历史版本曾默认启用进程内用户、音色、任务、课件和清理队列。 | 当前运行时代码已删除这些实现，MySQL 连接失败时不再降级。 | 需以最新启动与持久化验证确认。 | 多节点共享 MySQL 事实来源。 | 不再存在独立数据世界。 | CLOSED IN SOURCE | 继续保留数据库 fail-fast、空库迁移和重启持久化验收。 |
 | CAP-005 JVM 任务正确性状态 | `futures/timeouts/reservations/activeByOwner/activeDeduplication` 均为 `ConcurrentHashMap`（`AsyncTaskService.java:43-47`）。 | 去重、配额、取消和 active 数只在单 JVM 有效。 | 单实例内有基本保护。 | 两实例可对同一用户/幂等键重复执行。 | 重任务可被重复放大，突破用户和全局容量。 | CRITICAL | Phase 2/5 将正确性迁移到 MySQL 原子状态转换、唯一约束/version CAS；Map 只允许做非正确性缓存。 |
 | CAP-006 本地锁代替分布式原子转换 | 任务状态通过 64 个对象锁和 `synchronized(lock(id))` 串行更新（`AsyncTaskService.java:169-224,259-261`）。 | 锁只保护本 JVM；DB upsert 没有 compare-and-set。 | 单实例竞争较低时可工作。 | 同节点 hash 碰撞产生无关任务串行；跨节点不互斥。 | worker 扩容后会发生重复 claim/覆盖终态。 | CRITICAL | 用 `UPDATE ... WHERE status='PENDING' AND version=?` 等原子 SQL claim/transition，并增加并发集成测试。 |
 | CAP-007 数据库记录不是 worker queue | `async_task` 仅保存 11 个快照字段；动作是提交时捕获的 Java lambda；启动即把 PENDING/RUNNING 全部失败（V3; `JdbcTaskRepository.java:64-69`）。 | 任务不可由另一 worker 恢复、重试或接管。 | 重启会中断任务。 | 发布/故障期间大量任务失败。 | 无法支撑独立 worker 或水平扩展。 | CRITICAL | Phase 5 增加 payload、attempts、max_attempts、available_at、heartbeat_at、worker_id、version、error_code，并实现 claim/retry/stale recovery/idempotency。 |
@@ -117,7 +117,7 @@
 | 3. 本地磁盘依赖 | 大量存在，音色库仅完成部分抽象 | CAP-011、012、023 |
 | 4. synchronized | 任务和课件状态大量使用 | CAP-006、021 |
 | 5. static mutable state | 发现一个低风险场景表 | CAP-025 |
-| 6. ConcurrentHashMap | 任务、课件、WebSocket、口语、fallback、nodb 多处存在 | CAP-004、005、015、016、026 |
+| 6. ConcurrentHashMap | WebSocket client、执行线程跟踪、指标和 Redis 限流降级等非 MySQL 持久化场景 | CAP-005、015、016、026 |
 | 7. 本地锁 | 任务 64 stripes 与课件 ProjectState monitor | CAP-006、021 |
 | 8. 同步长请求 | 存在 | CAP-009、010、014 |
 | 9. 无界队列 | 显式媒体队列有界；scheduler/同步入口缺少统一 admission | CAP-024 |

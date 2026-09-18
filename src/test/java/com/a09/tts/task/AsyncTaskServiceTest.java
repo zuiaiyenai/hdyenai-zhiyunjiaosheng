@@ -26,7 +26,7 @@ class AsyncTaskServiceTest {
 
     @Test
     void executesPersistedPayloadWithoutSubmissionCallback() throws Exception {
-        InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        TestTaskRepository repository = new TestTaskRepository();
         Instant now = Instant.now();
         TaskRecord persisted = task("persisted", "alice", "RESTORED",
                 "{\"value\":\"from-db\"}", 1, now);
@@ -50,7 +50,7 @@ class AsyncTaskServiceTest {
 
     @Test
     void retriesWithBackoffThenSucceeds() throws Exception {
-        InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        TestTaskRepository repository = new TestTaskRepository();
         AtomicInteger executions = new AtomicInteger();
         TaskDispatcher dispatcher = dispatcher(task -> {
             if (executions.incrementAndGet() < 3) {
@@ -76,7 +76,7 @@ class AsyncTaskServiceTest {
 
     @Test
     void deterministicArgumentFailureIsNotRetriedAndKeepsSafeMessage() throws Exception {
-        InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        TestTaskRepository repository = new TestTaskRepository();
         AtomicInteger executions = new AtomicInteger();
         TaskDispatcher dispatcher = dispatcher(task -> {
             executions.incrementAndGet();
@@ -102,7 +102,7 @@ class AsyncTaskServiceTest {
 
     @Test
     void recoversStaleClaimAndFailsExhaustedClaim() throws Exception {
-        InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        TestTaskRepository repository = new TestTaskRepository();
         Instant now = Instant.now();
         repository.create(task("retry-stale", "alice", "STALE", "{}", 2, now), 2);
         repository.claimNext("dead-worker-1", now).orElseThrow();
@@ -146,7 +146,7 @@ class AsyncTaskServiceTest {
 
     @Test
     void claimsEachTaskOnceAcrossMultipleWorkerInstances() throws Exception {
-        InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        TestTaskRepository repository = new TestTaskRepository();
         Map<String, AtomicInteger> executions = new ConcurrentHashMap<>();
         TaskDispatcher dispatcher = dispatcher(task -> {
             executions.computeIfAbsent(task.id(), ignored -> new AtomicInteger()).incrementAndGet();
@@ -178,7 +178,7 @@ class AsyncTaskServiceTest {
 
     @Test
     void rejectsGlobalCapacityWithStableCodeRetryAfterAndMetric() throws Exception {
-        InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        TestTaskRepository repository = new TestTaskRepository();
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         TaskDispatcher dispatcher = dispatcher(task -> {
@@ -209,7 +209,7 @@ class AsyncTaskServiceTest {
 
     @Test
     void enforcesTimeoutCancellationDeduplicationAndUserCapacity() throws Exception {
-        InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        TestTaskRepository repository = new TestTaskRepository();
         CountDownLatch blockerStarted = new CountDownLatch(1);
         CountDownLatch blockerRelease = new CountDownLatch(1);
         AtomicInteger cleanupCalls = new AtomicInteger();
@@ -269,7 +269,7 @@ class AsyncTaskServiceTest {
 
     @Test
     void gracefulShutdownRequeuesInterruptedWork() throws Exception {
-        InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        TestTaskRepository repository = new TestTaskRepository();
         CountDownLatch started = new CountDownLatch(1);
         TaskDispatcher dispatcher = dispatcher(task -> {
             started.countDown();
@@ -293,7 +293,7 @@ class AsyncTaskServiceTest {
 
     @Test
     void releasesUnstartedClaimWithoutConsumingAnAttempt() {
-        InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        TestTaskRepository repository = new TestTaskRepository();
         Instant now = Instant.now();
         repository.create(task("unstarted", "alice", "SHUTDOWN", "{}", 1, now), 1);
         TaskRecord claimed = repository.claimNext("stopping-worker", now).orElseThrow();
@@ -310,7 +310,7 @@ class AsyncTaskServiceTest {
 
     @Test
     void resourceSaturationDefersWithoutConsumingAnAttempt() throws Exception {
-        InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        TestTaskRepository repository = new TestTaskRepository();
         TaskResourceBulkheads bulkheads = new TaskResourceBulkheads(
                 Map.of(TaskResource.TTS, 1, TaskResource.ASR, 1,
                         TaskResource.FFMPEG, 1, TaskResource.COURSEWARE, 1),
@@ -344,7 +344,7 @@ class AsyncTaskServiceTest {
 
     @Test
     void shutdownWhileWaitingForResourceReleasesClaimWithoutAttempt() throws Exception {
-        InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        TestTaskRepository repository = new TestTaskRepository();
         TaskResourceBulkheads bulkheads = new TaskResourceBulkheads(
                 Map.of(TaskResource.TTS, 1, TaskResource.ASR, 1,
                         TaskResource.FFMPEG, 1, TaskResource.COURSEWARE, 1),
@@ -376,7 +376,7 @@ class AsyncTaskServiceTest {
 
     @Test
     void paginatesTasksWithinOwnerBoundary() {
-        InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        TestTaskRepository repository = new TestTaskRepository();
         Instant now = Instant.now();
         completeTask(repository, "alice-1", "alice", now.minusSeconds(2));
         completeTask(repository, "bob-1", "bob", now.minusSeconds(1));
@@ -399,7 +399,7 @@ class AsyncTaskServiceTest {
     }
 
     private AsyncTaskService service(
-            InMemoryTaskRepository repository, TaskDispatcher dispatcher,
+            TestTaskRepository repository, TaskDispatcher dispatcher,
             int workers, Duration timeout, Duration retryBase,
             int perUser, SimpleMeterRegistry registry) {
         return service(repository, dispatcher, workers, timeout, retryBase,
@@ -407,7 +407,7 @@ class AsyncTaskServiceTest {
     }
 
     private AsyncTaskService service(
-            InMemoryTaskRepository repository, TaskDispatcher dispatcher,
+            TestTaskRepository repository, TaskDispatcher dispatcher,
             int workers, Duration timeout, Duration retryBase,
             int perUser, int globalQueueLimit, SimpleMeterRegistry registry) {
         return new AsyncTaskService(repository, dispatcher, new ObjectMapper(), workers,
@@ -441,7 +441,7 @@ class AsyncTaskServiceTest {
                 createdAt, createdAt, null, null, null, null, 0);
     }
 
-    private void completeTask(InMemoryTaskRepository repository, String id,
+    private void completeTask(TestTaskRepository repository, String id,
                               String owner, Instant createdAt) {
         TaskRecord task = task(id, owner, "TEST", "{}", 1, createdAt);
         assertEquals(TaskRepository.CreateDisposition.CREATED,

@@ -22,7 +22,9 @@ class AccessibilityFileReadingTest {
                 "file", "lesson.txt", "text/plain",
                 "量子科技".getBytes(StandardCharsets.UTF_8));
         AccessibilityServiceImpl service = new AccessibilityServiceImpl(
-                mock(MoonshotChatClient.class));
+                mock(MoonshotChatClient.class),
+                new com.a09.tts.security.UploadSecurityService(),
+                mock(com.a09.tts.storage.ManagedObjectStorageService.class));
 
         Map<String, Object> result = service.readTextFile(file);
 
@@ -45,7 +47,9 @@ class AccessibilityFileReadingTest {
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 docx);
         AccessibilityServiceImpl service = new AccessibilityServiceImpl(
-                mock(MoonshotChatClient.class));
+                mock(MoonshotChatClient.class),
+                new com.a09.tts.security.UploadSecurityService(),
+                mock(com.a09.tts.storage.ManagedObjectStorageService.class));
 
         Map<String, Object> result = service.readTextFile(file);
 
