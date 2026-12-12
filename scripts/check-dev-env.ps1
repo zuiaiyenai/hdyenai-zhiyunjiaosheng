@@ -62,19 +62,21 @@ if (Get-Command mvn -ErrorAction SilentlyContinue) {
 
 $docker = Find-DevDocker
 if ($docker) {
-    & $docker info --format '{{.ServerVersion}}' *> $null
-    if ($LASTEXITCODE -eq 0) {
-        Write-DevStatus OK 'Docker daemon'
-    } else {
-        Write-DevStatus FAILED 'Docker CLI exists but the daemon is not running'
-        $failed = $true
+    try {
+        & $docker info --format '{{.ServerVersion}}' *> $null
+        if ($LASTEXITCODE -eq 0) {
+            Write-DevStatus OK 'Docker daemon'
+        } else {
+            Write-DevStatus WARN 'Docker daemon is unavailable; already-running MySQL/Redis can still be used'
+        }
+    } catch {
+        Write-DevStatus WARN 'Docker CLI could not be executed; already-running MySQL/Redis can still be used'
     }
 } else {
-    Write-DevStatus FAILED 'Docker not found'
-    $failed = $true
+    Write-DevStatus WARN 'Docker not found; already-running MySQL/Redis can still be used'
 }
 
-Report-Tcp 'MySQL' 3306
+Report-Tcp 'MySQL' (Get-DevMySqlPort -ProjectRoot $projectRoot)
 Report-Tcp 'Redis' 6379
 Report-Tcp 'Backend' 8081
 

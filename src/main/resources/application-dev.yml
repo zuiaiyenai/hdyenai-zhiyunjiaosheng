@@ -3,6 +3,7 @@ spring:
     import:
       - "optional:file:./config/dev-infra.env[.properties]"
       - "optional:file:./config/application-local.yml"
+      - "optional:file:./config/.env.coach[.properties]"
 
 server:
   address: "127.0.0.1"

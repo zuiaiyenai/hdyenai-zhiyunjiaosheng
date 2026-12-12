@@ -13,3 +13,10 @@ test('administrators keep the task center while ordinary pages remain available'
   assert.equal(canAccessPage('tasks', 'ADMIN'), true)
   assert.equal(canAccessPage('home', 'USER'), true)
 })
+
+test('personal center is available only after login', () => {
+  assert.equal(navigationForRole('USER').some(([page]) => page === 'profile'), true)
+  assert.equal(navigationForRole(null).some(([page]) => page === 'profile'), false)
+  assert.equal(canAccessPage('profile', 'USER'), true)
+  assert.equal(canAccessPage('profile', null), false)
+})

@@ -1,13 +1,44 @@
-ALTER TABLE `user`
-    ADD COLUMN role VARCHAR(20) NULL AFTER permission,
-    ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' AFTER role;
+SET @v13_add_role_sql = (
+    SELECT IF(
+        COUNT(*) = 0,
+        'ALTER TABLE `user` ADD COLUMN role VARCHAR(20) NULL AFTER permission',
+        'SELECT 1'
+    )
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE()
+      AND table_name = 'user'
+      AND column_name = 'role'
+);
+PREPARE v13_statement FROM @v13_add_role_sql;
+EXECUTE v13_statement;
+DEALLOCATE PREPARE v13_statement;
+
+SET @v13_add_status_sql = (
+    SELECT IF(
+        COUNT(*) = 0,
+        'ALTER TABLE `user` ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT ''ACTIVE'' AFTER role',
+        'SELECT 1'
+    )
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE()
+      AND table_name = 'user'
+      AND column_name = 'status'
+);
+PREPARE v13_statement FROM @v13_add_status_sql;
+EXECUTE v13_statement;
+DEALLOCATE PREPARE v13_statement;
 
 UPDATE `user`
 SET role = CASE WHEN permission = TRUE THEN 'ADMIN' ELSE 'USER' END
 WHERE role IS NULL;
 
+UPDATE `user`
+SET status = 'ACTIVE'
+WHERE status IS NULL;
+
 ALTER TABLE `user`
-    MODIFY COLUMN role VARCHAR(20) NOT NULL DEFAULT 'USER';
+    MODIFY COLUMN role VARCHAR(20) NOT NULL DEFAULT 'USER',
+    MODIFY COLUMN status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE';
 
 ALTER TABLE voice
     ADD COLUMN owner_user_id INT NULL AFTER owner_username,

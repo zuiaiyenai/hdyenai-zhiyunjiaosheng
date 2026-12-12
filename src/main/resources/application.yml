@@ -1,4 +1,17 @@
 spring:
+  rabbitmq:
+    host: ${COACH_RABBIT_HOST:127.0.0.1}
+    port: ${COACH_RABBIT_PORT:5678}
+    username: coach
+    password: ${COACH_RABBIT_PASSWORD:}
+    virtual-host: coach
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        prefetch: 1
   application:
     name: tts
   web:
@@ -182,6 +195,9 @@ aliyun:
     access-key-secret: "${ALIYUN_AK_SECRET:}"
 
 management:
+  health:
+    rabbit:
+      enabled: ${COACH_REPORTS_ENABLED:false}
   server:
     port: "${MANAGEMENT_SERVER_PORT:${SERVER_PORT:8081}}"
   endpoints:
@@ -208,3 +224,9 @@ management:
         http.server.requests: true
       slo:
         http.server.requests: 100ms,250ms,500ms,1s,2s,5s
+
+coach:
+  reports:
+    enabled: ${COACH_REPORTS_ENABLED:false}
+  agent:
+    url: ${COACH_AGENT_URL:http://127.0.0.1:8094}

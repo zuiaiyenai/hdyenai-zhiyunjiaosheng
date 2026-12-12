@@ -51,7 +51,8 @@ class AsyncTaskMySqlIntegrationTest {
                     "SELECT COUNT(*) FROM async_task WHERE task_id LIKE 'legacy-%' AND status = 'FAILED'",
                     Integer.class));
             assertEquals(11, jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
+                    "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1 " +
+                            "AND CAST(version AS UNSIGNED) BETWEEN 1 AND 11", Integer.class));
 
             JdbcTaskRepository first = repository(url, username, password);
             JdbcTaskRepository second = repository(url, username, password);

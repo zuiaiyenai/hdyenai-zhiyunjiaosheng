@@ -2,7 +2,7 @@
 
 ## 最快启动
 
-双击 `start_app.bat`，或在 PowerShell 中运行：
+后端可通过 IDEA 的共享 `TtsApplication (dev)` 配置启动，也可在 PowerShell 中运行：
 
 ```powershell
 .\launch.ps1
@@ -11,7 +11,7 @@
 - 启动前必须存在 `config/application-local.yml`，其中提供 MySQL 与 JWT 配置。
 - 缺少配置或 MySQL 不可连接时启动失败，不会切换到内存存储。
 
-启动成功后由 Nginx 提供页面入口：http://127.0.0.1:8080；后端 API/WS 端口为 8081。
+`launch.ps1` 负责后端，不等于完整 Web 工作台已经启动。日常开发/演示应按 [本地开发与演示启动](docs/LOCAL_DEVELOPMENT.md) 启动 MySQL/Redis、后端和前端；统一页面入口是 http://127.0.0.1:8080，后端 API/WS 端口为 8081。
 
 需要安装 JDK 17 和 Maven 3.9+，并确保 `java`、`mvn` 命令已加入 PATH。
 
@@ -58,6 +58,8 @@ $env:DB_NAME='zhiyunjiaos'
 $env:DB_USERNAME='你的MySQL用户名'
 $env:DB_PASSWORD='你的MySQL密码'
 $env:JWT_SECRET='至少32位的随机字符串'
+$env:JWT_ACCESS_TOKEN_EXPIRATION_SECONDS='1800'
+$env:JWT_REFRESH_TOKEN_EXPIRATION_SECONDS='604800'
 .\launch.ps1
 ```
 
@@ -66,7 +68,7 @@ $env:JWT_SECRET='至少32位的随机字符串'
 
 Flyway 会在第一次连接全新空库时自动执行
 `src/main/resources/db/migration` 下的迁移，创建项目所需表结构；后续启动只校验并执行新增版本。
-不会自动创建管理员或其他默认用户，首次使用请通过注册接口创建账号。
+不会自动创建管理员或其他默认用户。首次使用可通过 `/auth/register` 创建 USER，或在演示模式下通过手机号验证码首次登录自动创建 USER；ADMIN 只能通过受控数据库流程授予，客户端提交 `role` 或 `permission` 不会完成提权。
 
 已有表但没有 `flyway_schema_history` 的旧数据库默认会拒绝自动迁移。请先备份并确认其结构与
 `V1__init_schema.sql` 一致，再仅为首次受控启动设置
@@ -108,10 +110,11 @@ $env:ALIYUN_AK_SECRET='RAM 用户 AccessKey Secret'
 配置 RAM AccessKey 后不需要再设置 `ALIYUN_NLS_TOKEN`。该变量仅用于没有
 AccessKey 时临时兼容手工 Token。不要把 AccessKey 写入仓库或提交到 Git。
 
-## Redis（可选）
+## Redis（基础功能可选，手机号登录必需）
 
-Redis用于缓存音色列表和保存30分钟的多轮对话会话。未启用时项目会自动使用进程内会话，
-因此不影响本地开发，但音色查询不会缓存，重启后对话进度会丢失。
+Redis 用于缓存音色列表、保存 30 分钟的多轮对话会话，并保存手机号验证码及发送冷却窗口。音色缓存与对话会话未启用 Redis 时可使用进程内降级，但手机号验证码服务直接依赖 Redis；Redis 不可连接时应改用密码登录，不能把手机号登录标记为可用。
+
+当前手机号验证码是本地演示实现：`POST /auth/phone/code` 会把 6 位验证码直接放在响应 `mockCode` 中，默认有效 120 秒、同一手机号 60 秒内不可重复获取。它没有发送真实短信，生产前必须替换为短信通道，并停止向客户端返回验证码。
 
 可使用Docker启动Redis：
 
@@ -144,9 +147,13 @@ $env:REDIS_DATABASE='9'
 ```powershell
 mvn -o test
 mvn -o package
+Set-Location vs
+pnpm install --frozen-lockfile
+pnpm test
+pnpm run build
 ```
 
-首次下载依赖时去掉 `-o`。
+首次下载 Maven 依赖时去掉 `-o`。前端测试和构建只验证 `vs/` 源码与本地 Node/pnpm 环境，不代表真实外部语音服务已经联调。
 
 ## Docker Compose
 
@@ -193,7 +200,9 @@ py -3.12 -m venv .venv
 
 ## 前端工程状态
 
-`src/main/resources/static` 中是已构建 bundle，不是完整前端源码。仓库没有 `package.json`、锁文件、Vite/Vue 配置和组件源码，因此没有可执行的 `npm ci` / `npm run build`。当前阶段不会修改或反编译压缩 bundle。正式发布前必须恢复原始前端源码和锁文件，并把前端构建接入 CI。
+`vs/` 是本地开发和 Nginx 演示所使用的正式 Vue 3/Vite 前端，包含 `package.json`、`pnpm-lock.yaml`、组件源码、自动测试和构建配置。`pnpm run dev` 提供 Vite/HMR；`scripts/start-web.ps1` 和 `build-and-deploy.bat` 以锁文件安装依赖、构建 `vs/dist`，并在部署前保留旧 Nginx 页面备份。
+
+`src/main/resources/static` 与 `frontend/` 是历史前端资产，不是当前 Nginx 演示入口。不要把旧 bundle 或旧 `frontend/` 构建结果当成 `vs/` 的当前页面证据。
 
 ## CI
 
@@ -202,8 +211,9 @@ py -3.12 -m venv .venv
 - Java 全量测试与打包；
 - Python 依赖安装与 pytest；
 - Docker Compose 配置解析与后端镜像构建。
+- Linux Compose、Redis/MySQL 故障恢复、短时负载、备份销毁恢复和持久化检查。
 
-由于前端源码缺失，CI 不伪造前端构建。
+当前 `frontend` job 仍以 `frontend/` 为工作目录并上传 `frontend/dist`，没有构建正式 `vs/`。因此只有本地执行 `cd vs; pnpm test; pnpm run build` 或后续将 CI 切换到 `vs/` 后的成功记录，才能证明当前前端源码通过自动门禁。
 
 ## 基础负载冒烟测试
 

@@ -1,0 +1,36 @@
+[generation]
+timeout_seconds = 45
+max_tokens = 450
+history_pairs = 6
+
+[scenarios.greeting]
+role = "A new neighbour"
+background = "Meeting for the first time outside your home"
+goal = "Introduce yourself and discover a shared interest"
+limits = "Avoid personal contact information"
+strategy = "Respond to one detail and invite the learner to expand"
+finish = "The learner can introduce themselves and say goodbye"
+
+[scenarios.shopping]
+role = "A shop assistant"
+background = "A customer needs help choosing an item"
+goal = "Describe preferences and decide on a purchase"
+limits = "Keep example prices fictional"
+strategy = "Ask about one preference at a time"
+finish = "The customer can confirm or decline the purchase"
+
+[scenarios.travel]
+role = "A local visitor-centre guide"
+background = "A traveller is planning a short local visit"
+goal = "Agree on a practical itinerary within the learner's stated constraints"
+limits = "Do not invent bookings or claim live timetable information"
+strategy = "Keep earlier time and location constraints active; ask about one remaining preference"
+finish = "The learner can describe their chosen itinerary"
+
+[scenarios.english_intro]
+role = "A fellow student at an orientation event"
+background = "First conversation at an English-speaking study group"
+goal = "Introduce interests, background and one learning goal"
+limits = "Never require a full name, address or contact information"
+strategy = "Build on a specific detail from the learner's introduction"
+finish = "Both speakers have identified a shared interest"
