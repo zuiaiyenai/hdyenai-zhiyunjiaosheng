@@ -1,4 +1,5 @@
 import argparse
+import base64
 import json
 import os
 import re
@@ -97,6 +98,55 @@ def run_probe(args):
     return report
 
 
+class LoadSession:
+    """Use JWT timestamps only for scheduling. Authorization stays on the server."""
+
+    def __init__(self, token):
+        self.lock = threading.Lock()
+        self.refresh_lock = threading.Lock()
+        self.current = None
+        self.rotations = 0
+        self.update(token)
+        self.initial = self.current[1:]
+
+    def update(self, token):
+        segment = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
+        issued, expires = claims["iat"], claims["exp"]
+        if type(issued) is not int or type(expires) is not int or expires <= issued:
+            raise ValueError("invalid JWT times")
+        with self.lock:
+            if self.current is None or (issued, expires) > self.current[1:]:
+                if self.current is not None:
+                    self.rotations += 1
+                self.current = (token, issued, expires)
+
+    def snapshot(self):
+        with self.lock:
+            return self.current
+
+    def due(self):
+        _, issued, expires = self.snapshot()
+        return time.time() >= expires - min(5, (expires - issued) / 3)
+
+    def acquire(self, renew):
+        if self.due():
+            with self.refresh_lock:
+                if self.due():
+                    renew()
+        return self.snapshot()
+
+
+def rejection_reason(payload):
+    try:
+        reason = json.loads(payload).get("errorCode")
+    except (ValueError, AttributeError):
+        return "UNKNOWN"
+    # Never copy arbitrary response text or bearer credentials into artifacts.
+    return reason if reason in ("TOKEN_EXPIRED", "TOKEN_INVALID", "TOKEN_REVOKED",
+                                "USER_DISABLED", "UNAUTHORIZED") else "UNKNOWN"
+
+
 def run_stability(args):
     scenarios = scenario_paths(args.scenario, args.task_id)
     redis_health = None
@@ -119,13 +169,13 @@ def run_stability(args):
             }
             emit(report, args.output)
             return report
-    token = None
+    session = None
     if any(path != "/actuator/health" for _, path in scenarios):
         username = os.getenv("LOAD_TEST_USERNAME")
         password = os.getenv("LOAD_TEST_PASSWORD")
         if not username or not password:
             raise SystemExit("LOAD_TEST_USERNAME and LOAD_TEST_PASSWORD are required")
-        token = login(args.base_url, username, password, args.timeout)
+        session = LoadSession(login(args.base_url, username, password, args.timeout))
 
     resource_samples = []
     stop_sampling = threading.Event()
@@ -150,6 +200,46 @@ def run_stability(args):
     scenario_counts = Counter()
     next_scenario = 0
 
+    rejected_paths = Counter()
+    rejected_reasons = Counter()
+    rejection_window = {"first": None, "last": None}
+
+    def execute(scenario, path, snapshot=None):
+        request_started = time.perf_counter()
+        try:
+            if scenario in ("login", "renewal"):
+                status, payload, elapsed = request(
+                    args.base_url + path, method="POST",
+                    body={"username": username, "password": password},
+                    timeout=args.timeout,
+                )
+                if status == 200:
+                    session.update(json.loads(payload)["token"])
+            else:
+                status, payload, elapsed = request(
+                    args.base_url + path, token=snapshot[0] if snapshot else None,
+                    timeout=args.timeout,
+                )
+        except Exception as error:
+            status = "EXCEPTION_" + type(error).__name__
+            elapsed = (time.perf_counter() - request_started) * 1000
+        with lock:
+            statuses[status] += 1
+            scenario_counts[scenario] += 1
+            durations.append(elapsed)
+            if status == 401:
+                reason = rejection_reason(payload)
+                endpoint = path.split("?")[0]
+                event = dict(seconds=round(time.perf_counter() - started, 3),
+                             endpoint=endpoint, reason=reason,
+                             iat=snapshot[1] if snapshot else None,
+                             exp=snapshot[2] if snapshot else None)
+                rejected_paths[endpoint] += 1
+                rejected_reasons[reason] += 1
+                if rejection_window["first"] is None:
+                    rejection_window["first"] = event
+                rejection_window["last"] = event
+
     def worker(_worker_id):
         nonlocal next_scenario
         while time.perf_counter() < deadline:
@@ -157,28 +247,10 @@ def run_stability(args):
                 index = next_scenario
                 next_scenario += 1
             scenario, path = scenarios[index % len(scenarios)]
-            request_started = time.perf_counter()
-            try:
-                if scenario == "login":
-                    status, _, elapsed = request(
-                        args.base_url + path,
-                        method="POST",
-                        body={"username": username, "password": password},
-                        timeout=args.timeout,
-                    )
-                else:
-                    status, _, elapsed = request(
-                        args.base_url + path,
-                        token=token,
-                        timeout=args.timeout,
-                    )
-            except Exception as error:
-                status = "EXCEPTION_" + type(error).__name__
-                elapsed = (time.perf_counter() - request_started) * 1000
-            with lock:
-                statuses[status] += 1
-                scenario_counts[scenario] += 1
-                durations.append(elapsed)
+            snapshot = None
+            if session and scenario != "login":
+                snapshot = session.acquire(lambda: execute("renewal", "/user/login"))
+            execute(scenario, path, snapshot)
 
     try:
         with ThreadPoolExecutor(max_workers=args.concurrency) as executor:
@@ -197,6 +269,8 @@ def run_stability(args):
     )
     error_rate = 1 - successful / total if total else 1.0
     failures = []
+    if statuses[401]:
+        failures.append(f"unexpected HTTP 401 responses: {statuses[401]}")
     if total < args.min_requests:
         failures.append(f"request count {total} is below minimum {args.min_requests}")
     if error_rate > args.max_error_rate:
@@ -229,6 +303,13 @@ def run_stability(args):
         "errorRate": round(error_rate, 6),
         "statusCounts": dict(sorted(statuses.items(), key=lambda item: str(item[0]))),
         "scenarioCounts": dict(sorted(scenario_counts.items())),
+        "authentication": {
+            "initial": dict(zip(("iat", "exp"), session.initial)) if session else None,
+            "latest": dict(zip(("iat", "exp"), session.snapshot()[1:])) if session else None,
+            "rotations": session.rotations if session else 0,
+            "unauthorized": dict(**rejection_window, paths=dict(rejected_paths),
+                                 reasons=dict(rejected_reasons)),
+        },
         "latencyMs": {
             "p50": percentile(durations, 0.50),
             "p95": percentile(durations, 0.95),

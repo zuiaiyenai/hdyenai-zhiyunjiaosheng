@@ -20,7 +20,11 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -133,6 +137,41 @@ class FlywayMySqlIntegrationTest {
             }
         } finally {
             verifier.clean();
+        }
+    }
+
+    @Test
+    void refusesDriftedV13WithoutChangingItsHistory() throws Exception {
+        String url = requiredEnvironment("MYSQL_INTEGRATION_URL");
+        requireDedicatedVerificationSchema(url);
+        String user = requiredEnvironment("MYSQL_INTEGRATION_USERNAME");
+        String password = System.getenv().getOrDefault("MYSQL_INTEGRATION_PASSWORD", "");
+        Flyway canonical = Flyway.configure().dataSource(url, user, password)
+                .cleanDisabled(false).load();
+        Path migrations = Files.createDirectory(tempDir.resolve("drift"));
+        try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
+            for (Path source : files.filter(f -> f.toString().endsWith(".sql")).toList()) {
+                Files.copy(source, migrations.resolve(source.getFileName()));
+            }
+        }
+        Files.writeString(migrations.resolve("V13__user_roles_and_refresh_tokens.sql"),
+                "\n-- simulate drift in an isolated historical installation\n", StandardOpenOption.APPEND);
+        canonical.clean();
+        try {
+            Flyway.configure().dataSource(url, user, password)
+                    .locations("filesystem:" + migrations.toAbsolutePath())
+                    .target(MigrationVersion.fromVersion("13")).load().migrate();
+            JdbcTemplate jdbc = new JdbcTemplate(canonical.getConfiguration().getDataSource());
+            String history = "SELECT version, checksum, success FROM flyway_schema_history ORDER BY installed_rank";
+            var before = jdbc.queryForList(history);
+            var result = canonical.validateWithResult();
+            assertFalse(result.validationSuccessful);
+            assertTrue(result.invalidMigrations.stream().anyMatch(m -> "13".equals(m.version)
+                    && m.errorDetails.errorCode.toString().contains("CHECKSUM")));
+            assertThrows(org.flywaydb.core.api.exception.FlywayValidateException.class, canonical::migrate);
+            assertEquals(before, jdbc.queryForList(history));
+        } finally {
+            canonical.clean();
         }
     }
 
