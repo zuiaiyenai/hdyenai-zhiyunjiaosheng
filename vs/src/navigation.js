@@ -10,11 +10,14 @@ export const NAV_ITEMS = [
   ['dialogue', '情景对话'],
   ['realtime', '实时识别'],
   ['tasks', '任务中心'],
-  ['report', '学习报告']
+  ['report', '学习报告'],
+  ['profile', '个人中心']
 ]
 
 export function canAccessPage(page, role) {
-  return page !== 'tasks' || role === 'ADMIN'
+  if (page === 'tasks') return role === 'ADMIN'
+  if (page === 'profile') return Boolean(role)
+  return true
 }
 
 export function navigationForRole(role) {

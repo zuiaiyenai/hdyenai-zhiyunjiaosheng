@@ -15,6 +15,28 @@ function Write-DevStatus {
     Write-Host "[$Status] $Message" -ForegroundColor $color
 }
 
+function Get-DevInfraSetting {
+    param([string]$ProjectRoot, [string]$Name)
+    $value = [Environment]::GetEnvironmentVariable($Name)
+    if ($value) { return $value }
+    foreach ($config in 'config/.env.mysql-native', 'config/dev-infra.env') {
+        $file = Join-Path $ProjectRoot $config
+        if (-not (Test-Path -LiteralPath $file)) { continue }
+        foreach ($line in (Get-Content -LiteralPath $file)) {
+            if ($line -match ('^\s*' + [regex]::Escape($Name) + '\s*=\s*(.*?)\s*$')) {
+                return $Matches[1].Trim('"').Trim("'")
+            }
+        }
+    }
+}
+
+function Get-DevMySqlPort {
+    param([string]$ProjectRoot)
+    $port = Get-DevInfraSetting $ProjectRoot 'DB_PORT'
+    if ($port) { return [int]$port }
+    return 3306
+}
+
 function Test-DevTcp {
     param(
         [string]$Address,
@@ -34,11 +56,14 @@ function Test-DevTcp {
 
 function Test-DevLoopbackOnly {
     param([int]$Port)
-    $listeners = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue
+    $listeners = ([System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties()).GetActiveTcpListeners() |
+        Where-Object { $_.Port -eq $Port }
     if (-not $listeners) {
         return $false
     }
-    return $null -eq ($listeners | Where-Object { $_.LocalAddress -notin @('127.0.0.1', '::1') } | Select-Object -First 1)
+    return $null -eq ($listeners | Where-Object {
+        -not [System.Net.IPAddress]::IsLoopback($_.Address)
+    } | Select-Object -First 1)
 }
 
 function Get-DevHttpStatus {
@@ -48,9 +73,12 @@ function Get-DevHttpStatus {
         [hashtable]$Headers = @{}
     )
     try {
-        $response = Invoke-WebRequest -Uri $Uri -Headers $Headers -TimeoutSec $TimeoutSeconds -SkipHttpErrorCheck
+        $response = Invoke-WebRequest -Uri $Uri -Headers $Headers -TimeoutSec $TimeoutSeconds -UseBasicParsing
         return [int]$response.StatusCode
     } catch {
+        if ($_.Exception.Response -and $null -ne $_.Exception.Response.StatusCode) {
+            return [int]$_.Exception.Response.StatusCode
+        }
         return 0
     }
 }

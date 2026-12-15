@@ -1,0 +1,7 @@
+fastapi==0.121.3
+uvicorn==0.38.0
+langgraph==1.0.5
+openai==2.9.0
+httpx==0.28.1
+pydantic==2.12.5
+PyYAML==6.0.4

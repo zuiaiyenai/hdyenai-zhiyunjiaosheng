@@ -7,6 +7,7 @@
 - Spring Boot：`127.0.0.1:8081`，仅提供 API / WebSocket；`/`、`/index.html` 和旧静态资源返回 404
 - Access Token：只保存在前端内存中，通过 `Authorization: Bearer <JWT>` 发送
 - Refresh Token：只放在 `HttpOnly`、`SameSite=Strict` Cookie 中，服务端保存其 SHA-256 哈希
+- 手机号验证码：当前使用 Redis 保存并一次性消费，接口直接返回 `mockCode` 供本地演示；未接入真实短信，不属于生产能力
 
 ## 启动顺序
 
@@ -50,6 +51,7 @@ Access Token 过期
 7. 将 ADMIN 改为 USER 后刷新：新 Access Token 的角色为 USER，管理员接口变为 403。
 8. 禁用用户后：login 与 refresh 都失败。
 9. 对 `/auth/refresh` 异常高频请求：429，错误码 `REFRESH_RATE_LIMITED`。
+10. 调用 `/auth/phone/code` 获取演示验证码，首次 `/auth/phone/login` 自动创建 USER；重复使用同一验证码失败，同一手机号冷却期内再次取码返回 429。
 
 ## 面试时强调的取舍
 
@@ -57,4 +59,5 @@ Access Token 过期
 - 资源隔离使用稳定的 `ownerUserId`，不用可变用户名。
 - Refresh Token rotation 降低长期令牌重放风险；前端 single-flight 避免并发 401 触发多次刷新。
 - 本项目只实现 USER/ADMIN 两级角色，没有声称是完整 RBAC。
+- `mockCode` 回传是为了本地面试演示；生产设计必须接入短信服务并禁止在响应或日志中暴露验证码。
 - 本地自动化测试和 smoke 只能证明当前环境，不等同于公网生产认证。

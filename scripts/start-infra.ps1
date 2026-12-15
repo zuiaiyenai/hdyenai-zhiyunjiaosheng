@@ -2,17 +2,35 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'dev-common.ps1')
 
+$mysqlPort = Get-DevMySqlPort -ProjectRoot $projectRoot
 Write-Host 'FCTTS Development Infrastructure'
 
-$mysqlReady = Test-DevTcp -Address '127.0.0.1' -Port 3306
+$mysqlReady = Test-DevTcp -Address '127.0.0.1' -Port $mysqlPort
 $redisReady = Test-DevTcp -Address '127.0.0.1' -Port 6379
 
+if (-not $mysqlReady) {
+    $mysqld = Get-DevInfraSetting $projectRoot 'MYSQLD_PATH'
+    $defaults = Get-DevInfraSetting $projectRoot 'MYSQL_DEFAULTS_FILE'
+    if ($mysqld -or $defaults) {
+        if (-not $mysqld -or -not $defaults -or -not (Test-Path -LiteralPath $mysqld -PathType Leaf) -or -not (Test-Path -LiteralPath $defaults -PathType Leaf)) {
+            throw 'Native MySQL requires both MYSQLD_PATH and MYSQL_DEFAULTS_FILE to point to existing files.'
+        }
+        Start-Process -FilePath $mysqld -ArgumentList ('--defaults-file="' + $defaults + '"') -WindowStyle Hidden
+        $deadline = (Get-Date).AddSeconds(30)
+        do {
+            $mysqlReady = Test-DevTcp -Address '127.0.0.1' -Port $mysqlPort
+            if (-not $mysqlReady) { Start-Sleep -Milliseconds 250 }
+        } until ($mysqlReady -or (Get-Date) -ge $deadline)
+        if (-not $mysqlReady) { throw "Native MySQL did not start on port $mysqlPort." }
+    }
+}
+
 if ($mysqlReady) {
-    if (-not (Test-DevLoopbackOnly -Port 3306)) {
-        Write-DevStatus FAILED 'MySQL port 3306 is listening beyond loopback. Rebind or stop that service before using the development infrastructure.'
+    if (-not (Test-DevLoopbackOnly -Port $mysqlPort)) {
+        Write-DevStatus FAILED "MySQL port $mysqlPort is listening beyond loopback. Rebind or stop that service before using the development infrastructure."
         exit 1
     }
-    Write-DevStatus OK 'MySQL reachable on loopback at 127.0.0.1:3306; start skipped.'
+    Write-DevStatus OK "MySQL reachable on loopback at 127.0.0.1:$mysqlPort."
 }
 if ($redisReady) {
     if (-not (Test-DevLoopbackOnly -Port 6379)) {
@@ -55,10 +73,10 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-$mysqlReady = Test-DevTcp -Address '127.0.0.1' -Port 3306
+$mysqlReady = Test-DevTcp -Address '127.0.0.1' -Port $mysqlPort
 $redisReady = Test-DevTcp -Address '127.0.0.1' -Port 6379
-$mysqlSafe = $mysqlReady -and (Test-DevLoopbackOnly -Port 3306)
+$mysqlSafe = $mysqlReady -and (Test-DevLoopbackOnly -Port $mysqlPort)
 $redisSafe = $redisReady -and (Test-DevLoopbackOnly -Port 6379)
-Write-DevStatus $(if ($mysqlSafe) { 'OK' } else { 'FAILED' }) 'MySQL loopback 127.0.0.1:3306'
+Write-DevStatus $(if ($mysqlSafe) { 'OK' } else { 'FAILED' }) "MySQL loopback 127.0.0.1:$mysqlPort"
 Write-DevStatus $(if ($redisSafe) { 'OK' } else { 'FAILED' }) 'Redis loopback 127.0.0.1:6379'
 if (-not ($mysqlSafe -and $redisSafe)) { exit 1 }

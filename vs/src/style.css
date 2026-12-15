@@ -591,6 +591,90 @@ main {
   padding: 17px;
 }
 
+.profile-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.7fr);
+  gap: 16px;
+}
+
+.profile-card {
+  display: grid;
+  grid-template-columns: auto minmax(150px, 0.8fr) minmax(280px, 1.2fr);
+  align-items: center;
+  gap: 20px;
+  padding: 28px;
+}
+
+.profile-avatar {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border: 4px solid white;
+  border-radius: 50%;
+  color: white;
+  background: linear-gradient(145deg, #2a9be0, #226e9f);
+  box-shadow: 0 8px 20px rgba(33, 111, 159, 0.22);
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.profile-identity span,
+.profile-identity small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.profile-identity h2 {
+  margin: 4px 0;
+  color: #214c69;
+  font-size: 23px;
+}
+
+.profile-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.profile-details div {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f7fbfd;
+}
+
+.profile-details dt {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.profile-details dd {
+  overflow: hidden;
+  margin: 5px 0 0;
+  color: #294f68;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-details .profile-online {
+  color: #278152;
+}
+
+.profile-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.profile-actions button {
+  min-height: 42px;
+}
+
 .tool-card .panel-body {
   display: grid;
   gap: 10px;
@@ -1300,25 +1384,6 @@ main {
   padding: 11px;
 }
 
-.login-note {
-  display: grid;
-  gap: 2px;
-  margin-top: 13px;
-  padding: 9px 11px;
-  border-left: 3px solid #63a9d0;
-  color: #527487;
-  background: #f2f9fc;
-  font-size: 10px;
-}
-
-.login-note span {
-  font-weight: 800;
-}
-
-.login-note small {
-  color: #7893a2;
-}
-
 .link-btn {
   display: block;
   margin: 14px auto 0;
@@ -1447,8 +1512,14 @@ main {
   .settings,
   .two,
   .three,
-  .featured {
+  .featured,
+  .profile-layout,
+  .profile-card {
     grid-template-columns: 1fr;
+  }
+
+  .profile-details {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .side {
@@ -1520,6 +1591,11 @@ main {
   }
 
   .phone-code-row {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-details,
+  .profile-actions {
     grid-template-columns: 1fr;
   }
 

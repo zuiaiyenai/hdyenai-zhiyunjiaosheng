@@ -23,6 +23,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -38,7 +39,9 @@ public class AsyncTaskService {
     private final TaskDispatcher dispatcher;
     private final ObjectMapper objectMapper;
     private final ThreadPoolExecutor workers;
-    private final ScheduledExecutorService scheduler;
+    private final ScheduledExecutorService heartbeats;
+    private final ScheduledExecutorService deadlines;
+    private final ScheduledExecutorService recovery;
     private final Duration pollInterval;
     private final Duration timeout;
     private final Duration heartbeatInterval;
@@ -53,7 +56,7 @@ public class AsyncTaskService {
     private final Counter userCapacityRejected;
     private final String instanceId = UUID.randomUUID().toString();
     private final AtomicBoolean accepting = new AtomicBoolean(true);
-    private final Map<String, Thread> runningThreads = new ConcurrentHashMap<>();
+    private final Map<String, Execution> running = new ConcurrentHashMap<>();
 
     @Autowired
     public AsyncTaskService(
@@ -102,16 +105,16 @@ public class AsyncTaskService {
                 new SynchronousQueue<>(), workerFactory);
         ExecutorServiceMetrics.monitor(meterRegistry, workers,
                 "fctts.async.tasks", java.util.List.<Tag>of());
-        AtomicInteger schedulerNumber = new AtomicInteger();
-        this.scheduler = java.util.concurrent.Executors.newScheduledThreadPool(2,
-                runnable -> daemon(runnable,
-                        "db-task-coordinator-" + schedulerNumber.incrementAndGet()));
+        // A slow recovery scan or heartbeat must not occupy a deadline thread.
+        this.heartbeats = timers(workerCount, "db-task-heartbeat-");
+        this.deadlines = timers(workerCount, "db-task-deadline-");
+        this.recovery = timers(1, "db-task-recovery-");
 
         for (int index = 1; index <= workerCount; index++) {
             int workerIndex = index;
             workers.execute(() -> workerLoop(workerIndex));
         }
-        scheduler.scheduleWithFixedDelay(this::recoverStaleSafely,
+        recovery.scheduleWithFixedDelay(this::recoverStaleSafely,
                 0, recoveryInterval.toMillis(), TimeUnit.MILLISECONDS);
     }
 
@@ -183,9 +186,9 @@ public class AsyncTaskService {
             return current;
         }
         if (repository.markCancelled(id, normalizedOwner, "用户取消任务", Instant.now())) {
-            Thread worker = runningThreads.get(id);
-            if (worker != null) {
-                worker.interrupt();
+            Execution execution = running.get(id);
+            if (execution != null) {
+                execution.stop();
             } else if (current.status() == TaskStatus.PENDING) {
                 dispatcher.cleanup(repository.findById(id).orElse(current));
             }
@@ -222,30 +225,93 @@ public class AsyncTaskService {
         }
     }
 
-    private void executeClaimed(TaskRecord task) {
-        Thread thread = Thread.currentThread();
-        runningThreads.put(task.id(), thread);
-        ScheduledFuture<?> heartbeat = scheduler.scheduleWithFixedDelay(
-                () -> repository.updateHeartbeat(task.id(), task.workerId(), Instant.now()),
-                heartbeatInterval.toMillis(), heartbeatInterval.toMillis(), TimeUnit.MILLISECONDS);
-        ScheduledFuture<?> deadline = scheduler.schedule(() -> {
-            if (repository.completeTimeout(
-                    task.id(), task.workerId(), "任务执行超时", Instant.now())) {
-                thread.interrupt();
+    private ScheduledExecutorService timers(int size, String prefix) {
+        AtomicInteger number = new AtomicInteger();
+        ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(size,
+                runnable -> daemon(runnable, prefix + number.incrementAndGet()));
+        executor.setRemoveOnCancelPolicy(true);
+        return executor;
+    }
+
+    // Each claim owns its interrupt. A callback already in JDBC when cancelled
+    // must never interrupt the next task on this same worker thread.
+    private static final class Execution {
+        private final Thread worker = Thread.currentThread();
+        private volatile boolean active = true;
+        private long lastRenewal = System.nanoTime();
+
+        synchronized void stop() {
+            if (active) {
+                active = false;
+                worker.interrupt();
             }
-        }, timeout.toMillis(), TimeUnit.MILLISECONDS);
+        }
+
+        synchronized boolean finish() {
+            boolean owned = active;
+            active = false;
+            return owned;
+        }
+    }
+
+    private void renew(TaskRecord task, Execution execution) {
+        if (!execution.active) return;
+        long started = System.nanoTime();
+        try {
+            if (repository.updateHeartbeat(task.id(), task.workerId(), Instant.now())) {
+                execution.lastRenewal = started;
+            } else {
+                execution.stop();
+            }
+        } catch (RuntimeException failure) {
+            // Let the next tick retry transient failures, but never work indefinitely
+            // without a confirmed renewal.
+            if (System.nanoTime() - execution.lastRenewal >= staleAfter.toNanos()) {
+                execution.stop();
+            }
+            log.warn("任务心跳更新失败: taskId={}, active={}", task.id(), execution.active, failure);
+        }
+    }
+
+    private void expire(TaskRecord task, Execution execution) {
+        if (!execution.active) return;
+        try {
+            repository.completeTimeout(task.id(), task.workerId(), "任务执行超时", Instant.now());
+        } catch (RuntimeException failure) {
+            log.error("任务超时状态写入失败，停止续约并等待失联恢复: taskId={}", task.id(), failure);
+        } finally {
+            execution.stop();
+        }
+    }
+
+    private void executeClaimed(TaskRecord task) {
+        Execution execution = new Execution();
+        running.put(task.id(), execution);
+        ScheduledFuture<?> heartbeat = heartbeats.scheduleWithFixedDelay(
+                () -> renew(task, execution),
+                heartbeatInterval.toMillis(), heartbeatInterval.toMillis(), TimeUnit.MILLISECONDS);
+        ScheduledFuture<?> deadline = deadlines.schedule(() -> expire(task, execution),
+                timeout.toMillis(), TimeUnit.MILLISECONDS);
         String producedResult = null;
         boolean committed = false;
         try {
-            producedResult = dispatcher.execute(task);
-            committed = repository.completeSuccess(
-                    task.id(), task.workerId(), producedResult, Instant.now());
-        } catch (Exception exception) {
-            handleFailure(task, exception);
+            if (!execution.active) return;
+            try {
+                producedResult = dispatcher.execute(task);
+            } catch (Exception failure) {
+                if (execution.finish()) handleFailure(task, failure);
+                return;
+            }
+            if (execution.finish()) {
+                committed = repository.completeSuccess(
+                        task.id(), task.workerId(), producedResult, Instant.now());
+            }
         } finally {
+            execution.finish();
             heartbeat.cancel(false);
             deadline.cancel(false);
-            runningThreads.remove(task.id(), thread);
+            running.remove(task.id(), execution);
+            Thread.interrupted();
             TaskRecord latest = repository.findById(task.id()).orElse(task);
             if (!committed && producedResult != null
                     && !(latest.status() == TaskStatus.SUCCESS
@@ -255,7 +321,6 @@ public class AsyncTaskService {
             if (latest.status().terminal()) {
                 dispatcher.cleanup(latest);
             }
-            Thread.interrupted();
         }
     }
 
@@ -413,7 +478,9 @@ public class AsyncTaskService {
             workers.shutdownNow();
             Thread.currentThread().interrupt();
         } finally {
-            scheduler.shutdownNow();
+            recovery.shutdownNow();
+            heartbeats.shutdownNow();
+            deadlines.shutdownNow();
         }
     }
 

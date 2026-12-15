@@ -1,6 +1,10 @@
 # 前后端能力覆盖矩阵
 
-审计基线：`55f7c95`（2026-09-18）。事实来源按当前 Controller、请求/响应模型、Service、测试、OpenAPI、legacy UI 的顺序取舍。本文记录的是当前源码能力与 `vs/` 接入状态，不把按钮存在视为业务闭环。
+初始审计基线：`55f7c95`（2026-09-18）；Phase 2–7 当前实现基线：`360b5ba`（2026-09-18）。事实来源按当前 Controller、请求/响应模型、Service、测试和 `vs/` 实现的顺序取舍，不把按钮存在视为业务闭环。
+
+当前工作区在 `360b5ba` 之后还包含未提交的手机号演示验证码登录：`/auth/phone/code`、`/auth/phone/login`、V15 `user.phone`、Redis 一次性验证码和登录弹窗。它尚未形成提交/CI 证据，且 `mockCode` 直接回传只适用于本地演示，不是短信能力。
+
+“认证、音色与合成”至“Phase 1 结论”保留的是改造前差距快照，用于解释实施顺序，不代表当前状态；当前结论以文末“Phase 7 最终覆盖结论”为准。
 
 ## 约定
 
@@ -119,11 +123,12 @@ WebSocket 必须在连接后 5 秒内用 Access Token 鉴权，只支持中文�
 
 ## Phase 7 最终覆盖结论
 
-下表是完成 Phase 2–7 后的最终状态。`PASS` 表示已通过自动测试或浏览器响应桩闭环；依赖本机后端、数据库、GPT-SoVITS、FunASR、阿里云、Moonshot 或 FFmpeg 的真实处理结果仍单独标记，不把前端桩验证当成外部服务证明。
+下表是完成 Phase 2–7 后、截至 `360b5ba` 的当前状态。`PASS` 表示已通过自动测试或浏览器响应桩闭环；依赖本机后端、数据库、GPT-SoVITS、FunASR、阿里云、Moonshot 或 FFmpeg 的真实处理结果仍单独标记，不把前端桩验证当成外部服务证明。
 
 | 能力 | 后端 | 前端 | 闭环 | 验证 |
 | --- | --- | --- | --- | --- |
 | 注册 / 登录 / Refresh Token / 注销 | YES | YES | COMPLETE | PASS（浏览器 + auth 3 项回归） |
+| 手机号演示验证码 / 首次登录创建 USER | YES | YES | WORKTREE | 未提交；前端 23/23 与认证定向 22/22 PASS；真实 Redis/MySQL V15 E2E NOT VERIFIED，真实短信 NOT IMPLEMENTED |
 | 角色显示 | YES | YES | COMPLETE | PASS（浏览器） |
 | 音色列表 / 搜索 / 试听 | YES | YES | COMPLETE | PASS（既有浏览器桩验证） |
 | 音色上传 / 修改元数据 / 删除 | YES | YES | COMPLETE | PASS（既有浏览器桩验证） |
@@ -150,4 +155,6 @@ WebSocket 必须在连接后 5 秒内用 Access Token 鉴权，只支持中文�
 | `/auth/me` / `/admin/auth/me` 独立资料页 | YES | NO | NOT EXPOSED | 登录/刷新响应已满足当前 Header 身份显示 |
 | Actuator / Prometheus / readiness / liveness | YES | NO | NOT EXPOSED | 按要求不进入普通用户页面 |
 
-最终前端自动测试：`20/20 PASS`。生产构建：`PASS`。隔离浏览器覆盖 12 个导航页，桌面和 390 px 均无页面级横向溢出；干净页面 console 新增错误为 0。浏览器还验证了 `/auth/register → /auth/login → /auth/logout`，以及 `/asr/transcribe → /api/tasks/{id} → /api/tasks/{id}/result` 的完整前端链路。
+当前工作区前端自动测试：`23/23 PASS`，生产构建：`PASS`；其中手机号登录仅完成源码/自动测试验证。`360b5ba` 阶段的隔离浏览器曾覆盖 12 个导航页，桌面和 390 px 均无页面级横向溢出，干净页面 console 新增错误为 0，并验证 `/auth/register → /auth/login → /auth/logout`、`/asr/transcribe → /api/tasks/{id} → /api/tasks/{id}/result`。手机号页面尚未重新执行浏览器 E2E。
+
+任务 API 本身仍按当前用户名隔离；ADMIN 任务中心只是导航和页面可见性策略，不是跨用户任务管理后台。当前 GitHub Actions 的前端 job 构建历史 `frontend/` 而非 `vs/`，上述 `vs/` 测试、构建和浏览器结果不能用该 CI job 代替。

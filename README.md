@@ -21,7 +21,7 @@
 - **教学语音能力集中化：** 提供普通与流式 TTS、文件与实时 ASR、方言合成、声音复刻、口语评测和多轮情景练习。
 - **课件生产链路完整：** 支持读取 PPT/PPTX、生成和修订讲稿、生成课件音频与虚拟形象视频，并保留项目状态、版本和成果文件。
 - **音视频处理可追踪：** 视频换声支持字幕预览与修订；课件优化、音频和视频等耗时操作通过异步任务暴露进度、结果、失败和取消状态。
-- **安全边界明确：** 使用 JWT、BCrypt 和登录限流保护账号，通过用户上下文、资源归属、上传类型与路径校验隔离数据和文件。
+- **认证授权链完整：** 支持密码与手机号验证码登录，使用短期 Access Token、可轮换 Refresh Token、BCrypt、登录/刷新限流和 USER/ADMIN 两级角色；Refresh Token 仅以 SHA-256 哈希保存，浏览器 Cookie 使用 `HttpOnly` 与 `SameSite=Strict`。
 - **数据库持久化：** MySQL 与 Flyway 是后端必需基础设施；Redis、GPT-SoVITS、FunASR、Moonshot/Kimi 和阿里云 NLS 按各自功能边界接入。
 - **具备运维入口：** 仓库提供 Flyway、Actuator、Prometheus、Docker Compose、CI 与生产门禁脚本；生产结论仍须以目标环境实测为准。
 
@@ -32,7 +32,7 @@ flowchart TB
     U["教师 / 学生 / 内容创作者"] --> WEB["Nginx :8080 托管 vs/dist"]
     WEB --> API["Spring MVC REST / 文件接口"]
     WEB --> WS["WebSocket 流式 ASR"]
-    API --> AUTH["JWT / BCrypt / 登录限流"]
+    API --> AUTH["Access/Refresh Token / BCrypt / USER-ADMIN"]
     WS --> AUTH
     AUTH --> CORE["语音、口语、课件、视频、无障碍服务"]
     CORE --> TASK["异步任务 / 状态 / 超时 / 取消"]
@@ -53,7 +53,7 @@ flowchart TB
 | Vue/Vite Web 前端 | 登录、录音、上传、播放、编辑、状态查询和结果展示 | `vs/` 是正式源码，Nginx 在 `127.0.0.1:8080` 托管 `vs/dist`；Spring Boot 8081 仅提供 API/WS |
 | Spring Boot 应用 | 鉴权、业务编排、用户隔离、任务状态、错误处理和外部调用 | 外部 AI 或语音服务不拥有本地业务状态 |
 | MySQL | 用户、声音、练习历史、课件项目和任务等长期数据 | 必需依赖；连接失败时应用启动失败或数据库请求明确失败 |
-| Redis | 音色缓存和短期情景对话会话 | 未启用时使用进程内实现，不承担长期持久化 |
+| Redis | 音色缓存、短期情景对话会话和手机号验证码/冷却窗口 | 缓存与对话可降级；手机号验证码当前直接依赖 Redis |
 | 文件目录或持久卷 | 受控上传文件及音视频成果 | 访问须经过类型、归属和路径校验 |
 | 外部 AI/语音服务 | 合成、识别、复刻和文本生成 | 未配置或不可用时，只影响依赖它的功能 |
 
@@ -79,7 +79,7 @@ flowchart LR
 
 | 模块 | 主要能力 |
 | --- | --- |
-| 用户与认证 | 注册、登录、JWT 鉴权、BCrypt 密码散列、失败登录限流 |
+| 用户与认证 | 注册、密码登录、手机号演示验证码登录、刷新、注销、当前用户、USER/ADMIN 授权、BCrypt 和登录/刷新限流 |
 | 声音库 | 公共与私有音色列表、搜索、上传、修改、删除和试听 |
 | TTS 与方言 | 普通与流式 WAV、方言与流式 MP3 |
 | ASR | 音频文件转写、WebSocket PCM 流式识别 |
@@ -91,11 +91,11 @@ flowchart LR
 | 异步任务 | 去重、容量限制、进度、超时、取消和结果管理 |
 | 运维监控 | Actuator 健康检查、Prometheus 指标、外部依赖就绪状态 |
 
-当前源码共整理出 48 个唯一业务 REST 路由，另有 `/ws/asr/stream` WebSocket 和 `/actuator/health` 健康检查。请求参数、认证、响应示例和错误码见[接口文档](05-智韵教声-接口文档.md)。
+当前接口文档覆盖 55 个规范 REST 方法—路径组合；后端另保留 7 个 `/user/*` 认证兼容映射，并提供 `/ws/asr/stream` WebSocket 与 Actuator 管理端点。请求参数、认证、响应示例和错误码见[接口文档](05-智韵教声-接口文档.md)。手机号验证码当前直接返回 `mockCode`，仅用于本地演示，不是短信网关实现。
 
 ## 四、设计思想
 
-1. **服务端身份可信：** 受保护接口以 JWT 解析出的用户身份为准。
+1. **服务端身份可信：** 受保护接口以 Access Token 解析出的 `userId`、用户名和角色为准；注册请求不能自授 ADMIN。
 2. **业务编排与外部能力分离：** Spring Boot 管理用户、任务和文件，外部服务只提供受控能力。
 3. **长期数据与短期状态分离：** MySQL 保存长期记录，Redis 只用于缓存与可丢弃会话。
 4. **耗时操作状态化：** 媒体和 AI 任务提供进度、超时、取消与结果查询。
@@ -111,7 +111,7 @@ flowchart LR
 | AI 接入 | Spring AI 1.0.3、Moonshot/Kimi |
 | 数据访问 | MyBatis、MySQL、Flyway |
 | 缓存与会话 | Spring Data Redis、进程内降级实现 |
-| 认证与安全 | Auth0 Java JWT、BCrypt、登录限流、上传安全校验 |
+| 认证与安全 | Auth0 Java JWT、Refresh Token rotation/replay detection、BCrypt、USER/ADMIN、登录/刷新限流、上传安全校验 |
 | 语音能力 | GPT-SoVITS、FunASR、阿里云 NLS |
 | 文档与媒体 | Apache POI、FFmpeg、ffprobe |
 | 可观测性 | Spring Boot Actuator、Micrometer、Prometheus |
@@ -195,10 +195,14 @@ MySQL、Redis、Python ASR、可观测性、负载冒烟和生产门禁的完整
 - [接口文档](05-智韵教声-接口文档.md)：REST、文件、音频流、WebSocket、认证、状态和错误约定
 - [运行指南](RUN.md)：本地启动、数据库、Redis、Python ASR、Compose、CI 与生产门禁
 - [认证演示](docs/AUTH_DEMO.md)：USER/ADMIN、Access/Refresh Token、资源所有权和现场验证顺序
+- [前后端覆盖矩阵](docs/FRONTEND_BACKEND_COVERAGE_MATRIX.md)：`vs/` 当前页面、接口闭环、后端缺口与验证边界
+- [2026-09-17 认证验证报告](FCTTS_DIFFERENTIAL_REVIEW_2026-09-17.md)：Refresh rotation、replay、MySQL/Flyway、Redis 与本地 HTTP 证据
 
 ## 十、前端源码状态
 
-`vs/` 包含正式 Vue 3 / Vite 源码、`package.json` 与 `pnpm-lock.yaml`。使用 `pnpm install --frozen-lockfile`、`pnpm test` 和 `pnpm run build` 可复现生成 `vs/dist`。本地演示由 Nginx `127.0.0.1:8080` 统一提供页面、API 代理和 WebSocket 代理；`src/main/resources/static` 仅作为保留的历史资源，不再由 Spring Boot 8081 对外提供。
+`vs/` 包含正式 Vue 3 / Vite 源码、锁文件和 12 个导航页面，已接入用户名注册/密码登录、手机号演示验证码登录、刷新/注销、声音库、异步媒体、课件工作台、方言/复刻、情景对话和实时 ASR。任务中心仅向 ADMIN 显示，普通用户在各业务页面查看本人当前任务进度；学习报告仍是部分闭环，接口无数据时会保留页面默认示例值。
+
+使用 `pnpm install --frozen-lockfile`、`pnpm test` 和 `pnpm run build` 可生成 `vs/dist`。本地演示由 Nginx `127.0.0.1:8080` 统一提供页面、API 代理和 WebSocket 代理；`src/main/resources/static` 仅为历史资源，不再由 Spring Boot 8081 对外提供。当前 GitHub Actions 的前端 job 仍构建 `frontend/` 而不是 `vs/`，因此现有 CI 不能作为 `vs/` 已通过的证据。
 
 ## 十一、配置安全
 
@@ -214,7 +218,8 @@ MySQL、Redis、Python ASR、可观测性、负载冒烟和生产门禁的完整
 - `docker compose config` 成功，不等于容器已启动并健康；
 - 本机短时冒烟不是生产容量基准，不能外推 QPS 或 P95/P99；
 - 历史 CI 不能证明当前未推送修改已经通过；
+- 当前 CI 的前端 job 未构建正式 `vs/`，不能据此证明当前演示前端可复现；
 - 完整发布结论必须来自目标版本在目标 Linux、MySQL、Redis、媒体工具和真实外部服务上的实际门禁；
 - 本机前后端构建与冒烟通过仍不等于目标生产环境部署验证。
 
-本仓库具备运行、验证和逐步生产化的工程基础，但不宣称已经完成公网部署、真实容量认证或全部外部服务的当前可用性验证。
+截至 2026-09-17 的本地验证证明了 Refresh Token、MySQL/Flyway、Redis、Spring Boot 与 Nginx 认证链。2026-09-18 当前未提交工作区的 `vs/` 自动测试为 23/23、生产构建通过，手机号认证定向 Java 测试为 22/22；手机号浏览器 E2E、V15 真实 MySQL 迁移、真实 Redis 链和短信发送均未由这些结果证明。HTTPS、目标生产部署、多实例、云数据库、外部 AI/OSS 和真实媒体全链路仍为 `NOT VERIFIED`，本仓库不宣称已经完成公网生产发布或容量认证。

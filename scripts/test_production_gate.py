@@ -136,6 +136,47 @@ http_server_requests_seconds_count{uri="/api/tasks/123"} 9
 
         self.assertEqual("backend-1", args.backend_service)
 
+    @staticmethod
+    def jwt(start):
+        payload = json.dumps(dict(iat=start, exp=start + 1800)).encode()
+        return "test." + production_gate.base64.urlsafe_b64encode(payload).decode() + ".test"
+
+    def test_concurrent_refresh_and_delayed_login(self):
+        session = production_gate.LoadSession(self.jwt(100))
+        def renew():
+            session.update(self.jwt(1900))
+
+        with mock.patch.object(production_gate.time, "time", return_value=1899), \
+                production_gate.ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(lambda _: session.acquire(renew), range(32)))
+        session.update(self.jwt(101))
+        self.assertEqual(1, session.rotations)
+        self.assertEqual(self.jwt(1900), session.snapshot()[0])
+        self.assertTrue(all(item[1:] == (1900, 3700) for item in results))
+
+    def test_rejection_fails_even_below_threshold_and_redacts_body(self):
+        args = production_gate.build_parser().parse_args([
+            "stability", "--scenario", "voices", "--duration-seconds", "1",
+            "--min-requests", "100", "--concurrency", "1", "--max-error-rate", "0.01"])
+        token = self.jwt(2000000000)
+        replies = [(401, b'{"errorCode":"TOKEN_EXPIRED"}', 1),
+                   (401, b'{"errorCode":"private"}', 1)] + [(200, b"", 1)] * 298
+        with mock.patch.dict(production_gate.os.environ, LOAD_TEST_USERNAME="user",
+                             LOAD_TEST_PASSWORD="password"), \
+                mock.patch.object(production_gate, "login", return_value=token), \
+                mock.patch.object(production_gate, "request", side_effect=replies), \
+                mock.patch.object(production_gate.time, "perf_counter",
+                                  side_effect=[0] * 604 + [1, 1]):
+            report = production_gate.run_stability(args)
+        self.assertFalse(report["passed"])
+        self.assertLess(report["errorRate"], 0.01)
+        self.assertEqual(2, report["statusCounts"][401])
+        rejected = report["authentication"]["unauthorized"]
+        self.assertEqual("TOKEN_EXPIRED", rejected["first"]["reason"])
+        self.assertEqual("UNKNOWN", rejected["last"]["reason"])
+        self.assertNotIn(token, json.dumps(report))
+        self.assertNotIn("private", json.dumps(report))
+
     def test_stability_scheduler_executes_declared_mix(self):
         class InlineExecutor:
             def __init__(self, **_kwargs):
@@ -163,10 +204,12 @@ http_server_requests_seconds_count{uri="/api/tasks/123"} 9
             output=None,
             management_url="http://management.test",
         )
+        token = self.jwt(2000000000)
+        body = json.dumps({"token": token}).encode()
         clock = iter([0, 0, *[value for index in range(10) for value in (index, index)], 10, 10])
         with mock.patch.object(production_gate, "ThreadPoolExecutor", InlineExecutor), \
-                mock.patch.object(production_gate, "login", return_value="token"), \
-                mock.patch.object(production_gate, "request", return_value=(200, b"", 1)), \
+                mock.patch.object(production_gate, "login", return_value=token), \
+                mock.patch.object(production_gate, "request", return_value=(200, body, 1)), \
                 mock.patch.object(production_gate.time, "perf_counter", side_effect=clock), \
                 mock.patch.dict(production_gate.os.environ,
                                 {"LOAD_TEST_USERNAME": "user", "LOAD_TEST_PASSWORD": "password"}):

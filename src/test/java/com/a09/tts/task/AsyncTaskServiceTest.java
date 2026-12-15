@@ -25,6 +25,176 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AsyncTaskServiceTest {
 
     @Test
+    void transientHeartbeatFailureDoesNotStopRenewals() throws Exception {
+        CountDownLatch renewed = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        TestTaskRepository repository = new TestTaskRepository() {
+            @Override
+            public boolean updateHeartbeat(String id, String worker, Instant at) {
+                if (calls.incrementAndGet() == 1) throw new IllegalStateException("temporary");
+                boolean updated = super.updateHeartbeat(id, worker, at);
+                if (updated) renewed.countDown();
+                return updated;
+            }
+        };
+        AsyncTaskService service = service(repository, dispatcher(task -> {
+            if (!renewed.await(2, TimeUnit.SECONDS)) throw new IllegalStateException("no renewal");
+            return "done";
+        }), 1, Duration.ofSeconds(3), Duration.ofMillis(10), 2, new SimpleMeterRegistry());
+        try {
+            String id = service.submit("alice", "RENEW", null, Map.of(), 1).taskId();
+            assertEquals(TaskStatus.SUCCESS, awaitTerminal(service, id, "alice").status());
+            assertTrue(calls.get() >= 2);
+        } finally {
+            service.shutdown();
+        }
+    }
+
+    @Test
+    void lostClaimInterruptsOldWorkAndDiscardsLateResult() throws Exception {
+        CountDownLatch interrupted = new CountDownLatch(1);
+        CountDownLatch discarded = new CountDownLatch(1);
+        AtomicInteger writes = new AtomicInteger();
+        TestTaskRepository repository = new TestTaskRepository() {
+            @Override
+            public boolean updateHeartbeat(String id, String worker, Instant at) {
+                if (findById(id).orElseThrow().type().equals("LOST")) {
+                    markCancelled(id, "alice", "remote cancel", at);
+                    return false;
+                }
+                return super.updateHeartbeat(id, worker, at);
+            }
+
+            @Override
+            public boolean completeSuccess(String id, String worker, String result, Instant at) {
+                writes.incrementAndGet();
+                return super.completeSuccess(id, worker, result, at);
+            }
+        };
+        TaskDispatcher dispatcher = new TaskDispatcher() {
+            public String execute(TaskRecord task) throws Exception {
+                if (!task.type().equals("LOST")) return "next";
+                try {
+                    Thread.sleep(5_000);
+                } catch (InterruptedException expected) {
+                    interrupted.countDown();
+                }
+                return "obsolete";
+            }
+
+            public void cleanup(TaskRecord task) {}
+
+            public void cleanupUncommittedResult(TaskRecord task, String data) {
+                if ("obsolete".equals(data)) discarded.countDown();
+            }
+        };
+        AsyncTaskService service = service(repository, dispatcher, 1,
+                Duration.ofSeconds(3), Duration.ofMillis(10), 2, new SimpleMeterRegistry());
+        try {
+            String id = service.submit("alice", "LOST", null, Map.of(), 1).taskId();
+            assertTrue(interrupted.await(1, TimeUnit.SECONDS));
+            assertTrue(discarded.await(1, TimeUnit.SECONDS));
+            assertEquals(TaskStatus.CANCELLED, service.get(id, "alice").status());
+            assertEquals(0, writes.get());
+            String next = service.submit("alice", "NEXT", null, Map.of(), 1).taskId();
+            assertEquals("next", awaitTerminal(service, next, "alice").resultData());
+        } finally {
+            service.shutdown();
+        }
+    }
+
+    @Test
+    void lateHeartbeatCannotInterruptReusedWorker() throws Exception {
+        CountDownLatch oldHeartbeat = new CountDownLatch(1);
+        CountDownLatch secondStarted = new CountDownLatch(1);
+        CountDownLatch secondRenewed = new CountDownLatch(1);
+        TestTaskRepository repository = new TestTaskRepository() {
+            @Override
+            public boolean updateHeartbeat(String id, String worker, Instant at) {
+                if (findById(id).orElseThrow().type().equals("FIRST")) {
+                    oldHeartbeat.countDown();
+                    try {
+                        secondStarted.await(2, TimeUnit.SECONDS);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return false;
+                }
+                secondRenewed.countDown();
+                return super.updateHeartbeat(id, worker, at);
+            }
+        };
+        AsyncTaskService service = new AsyncTaskService(repository, dispatcher(task -> {
+            if (task.type().equals("FIRST")) {
+                if (!oldHeartbeat.await(2, TimeUnit.SECONDS)) throw new IllegalStateException("missing heartbeat");
+                return "first";
+            }
+            secondStarted.countDown();
+            if (!secondRenewed.await(2, TimeUnit.SECONDS)) throw new IllegalStateException("missing renewal");
+            return "second";
+        }), new ObjectMapper(), 1, Duration.ofMillis(5), Duration.ofSeconds(4),
+                Duration.ofMillis(20), Duration.ofSeconds(3), Duration.ofSeconds(1),
+                Duration.ofMillis(20), Duration.ofSeconds(1), Duration.ofSeconds(1),
+                2, 100, Duration.ofSeconds(1), new SimpleMeterRegistry());
+        try {
+            String first = service.submit("alice", "FIRST", null, Map.of(), 1).taskId();
+            assertEquals("first", awaitTerminal(service, first, "alice").resultData());
+            String second = service.submit("alice", "SECOND", null, Map.of(), 1).taskId();
+            assertEquals("second", awaitTerminal(service, second, "alice").resultData());
+        } finally {
+            secondStarted.countDown();
+            service.shutdown();
+        }
+    }
+
+    @Test
+    void blockedHeartbeatAndRecoveryDoNotStarveDeadline() throws Exception {
+        CountDownLatch blocked = new CountDownLatch(2);
+        CountDownLatch release = new CountDownLatch(1);
+        TestTaskRepository repository = new TestTaskRepository() {
+            private void waitForRelease() {
+                blocked.countDown();
+                try {
+                    release.await(4, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+
+            @Override
+            public RecoveryResult recoverStale(Instant before, Instant available) {
+                waitForRelease();
+                return super.recoverStale(before, available);
+            }
+
+            @Override
+            public boolean updateHeartbeat(String id, String worker, Instant at) {
+                waitForRelease();
+                return super.updateHeartbeat(id, worker, at);
+            }
+        };
+        CountDownLatch interrupted = new CountDownLatch(1);
+        AsyncTaskService service = service(repository, dispatcher(task -> {
+            try {
+                Thread.sleep(5_000);
+            } catch (InterruptedException expected) {
+                interrupted.countDown();
+                throw expected;
+            }
+            return "late";
+        }), 1, Duration.ofMillis(250), Duration.ofMillis(10), 2, new SimpleMeterRegistry());
+        try {
+            String id = service.submit("alice", "TIMEOUT", null, Map.of(), 1).taskId();
+            assertTrue(blocked.await(1, TimeUnit.SECONDS));
+            assertTrue(interrupted.await(1, TimeUnit.SECONDS));
+            assertEquals(TaskStatus.TIMEOUT, service.get(id, "alice").status());
+        } finally {
+            release.countDown();
+            service.shutdown();
+        }
+    }
+
+    @Test
     void executesPersistedPayloadWithoutSubmissionCallback() throws Exception {
         TestTaskRepository repository = new TestTaskRepository();
         Instant now = Instant.now();

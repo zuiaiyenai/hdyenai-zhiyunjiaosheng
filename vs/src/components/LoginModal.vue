@@ -6,6 +6,7 @@ const props = defineProps({ open: Boolean })
 const emit = defineEmits(['close', 'success', 'message'])
 const username = ref('')
 const password = ref('')
+const confirmPassword = ref('')
 const phone = ref('')
 const code = ref('')
 const loading = ref(false)
@@ -32,18 +33,31 @@ const submitLabel = computed(() => ({
   register: '创建账号'
 })[mode.value])
 
+function switchMode(nextMode) {
+  if (mode.value !== nextMode) {
+    username.value = ''
+    password.value = ''
+    confirmPassword.value = ''
+  }
+  mode.value = nextMode
+}
+
+async function authenticateWithPassword(usernameValue, passwordValue) {
+  const data = await request('/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: usernameValue, password: passwordValue })
+  })
+  const token = data.accessToken || data.token
+  if (!token) throw new Error(data.msg || '登录响应中没有访问令牌')
+  saveConnection(data)
+}
+
 async function login() {
   loading.value = true
   try {
-    const data = await request('/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: username.value, password: password.value })
-    })
-    const token = data.accessToken || data.token
-    if (!token) throw new Error(data.msg || '登录响应中没有访问令牌')
-    saveConnection(data)
-    emit('success')
+    await authenticateWithPassword(username.value, password.value)
+    emit('success', 'login')
   } catch (error) {
     emit('message', error.message, true)
   } finally {
@@ -52,15 +66,20 @@ async function login() {
 }
 
 async function register() {
+  if (password.value !== confirmPassword.value) {
+    emit('message', '两次输入的密码不一致', true)
+    return
+  }
   loading.value = true
   try {
-    const data = await request('/auth/register', {
+    await request('/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: username.value, password: password.value })
     })
-    mode.value = 'login'
-    emit('message', data.msg || '注册成功，请登录')
+    await authenticateWithPassword(username.value, password.value)
+    switchMode('login')
+    emit('success', 'register')
   } catch (error) {
     emit('message', error.message, true)
   } finally {
@@ -108,7 +127,7 @@ async function phoneLogin() {
     const token = data.accessToken || data.token
     if (!token) throw new Error(data.msg || '登录响应中没有访问令牌')
     saveConnection(data)
-    emit('success')
+    emit('success', 'phone')
   } catch (error) {
     emit('message', error.message, true)
   } finally {
@@ -129,9 +148,9 @@ onUnmounted(() => clearInterval(cooldownTimer))
     <div class="login-card">
       <div class="login-brand"><span class="brand-mark">声</span><div><span>AI 语音教学工作台</span><h2 id="login-title">{{ title }}</h2></div></div>
       <div class="login-tabs">
-        <button :class="{ active: mode === 'phone' }" @click="mode = 'phone'">手机号</button>
-        <button :class="{ active: mode === 'login' }" @click="mode = 'login'">密码登录</button>
-        <button :class="{ active: mode === 'register' }" @click="mode = 'register'">注册</button>
+        <button :class="{ active: mode === 'phone' }" @click="switchMode('phone')">手机号</button>
+        <button :class="{ active: mode === 'login' }" @click="switchMode('login')">密码登录</button>
+        <button :class="{ active: mode === 'register' }" @click="switchMode('register')">注册</button>
       </div>
       <p class="login-intro">{{ intro }}</p>
       <template v-if="mode === 'phone'">
@@ -147,9 +166,9 @@ onUnmounted(() => clearInterval(cooldownTimer))
       <template v-else>
         <label class="login-field"><span>用户名</span><input v-model="username" autocomplete="username" placeholder="请输入用户名"></label>
         <label class="login-field"><span>密码</span><input v-model="password" type="password" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" placeholder="请输入密码" @keyup.enter="submit"></label>
+        <label v-if="mode === 'register'" class="login-field"><span>确认密码</span><input v-model="confirmPassword" type="password" autocomplete="new-password" placeholder="请再次输入密码" @keyup.enter="submit"></label>
       </template>
       <button class="primary login-submit" :disabled="loading" @click="submit">{{ loading ? '提交中…' : submitLabel }}</button>
-      <div class="login-note"><span>安全会话</span><small>访问令牌过期后将自动刷新，无需重复登录</small></div>
       <button class="link-btn" :disabled="loading" @click="emit('close')">暂不登录，仅预览界面</button>
     </div>
   </div>

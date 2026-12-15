@@ -23,10 +23,110 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
+      - name: Install media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
+          ffprobe -version
       - name: Test
         run: mvn -B test
+      - name: Require real media conversion
+        run: |
+          grep -E 'Tests run: [1-9][0-9]*, Failures: 0, Errors: 0, Skipped: 0' target/surefire-reports/*CoursewareMediaIntegrationTest.txt
       - name: Package
         run: mvn -B -DskipTests package
+
+  isolated-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+          MYSQL_ROOT_HOST: "%"
+        ports: ["3309:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Exercise isolated migrations, persistence, Redis and streaming
+        shell: bash
+        env:
+          MYSQL_PWD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          create_schema() {
+            mysql --protocol=tcp -h127.0.0.1 -P3309 -uroot \
+              -e "CREATE DATABASE $1 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          }
+          verify() {
+            mvn -B -ntp "-Dtest=$1" "${@:2}" test
+            for suite in ${1//,/ }; do
+              grep -E 'Tests run: [1-9][0-9]*, Failures: 0, Errors: 0, Skipped: 0' target/surefire-reports/*."$suite".txt
+            done
+          }
+          run_mysql() {
+            schema="tts_phase${1}_verify_ci"
+            create_schema "$schema"
+            MYSQL_INTEGRATION_URL="jdbc:mysql://127.0.0.1:3309/$schema?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
+              MYSQL_INTEGRATION_USERNAME=root MYSQL_INTEGRATION_PASSWORD="$MYSQL_PWD" verify "$2"
+          }
+          run_mysql 2 FlywayMySqlIntegrationTest,RefreshTokenMySqlIntegrationTest
+          run_mysql 4 CoursewarePersistenceMySqlIntegrationTest
+          run_mysql 7_capacity DatabaseCapacityMySqlIntegrationTest
+          run_mysql 16_cleanup PendingFileCleanupMySqlIntegrationTest
+          run_mysql 5_worker AsyncTaskMySqlIntegrationTest
+          create_schema tts_coach_verify_abcd
+          COACH_LIVE_REPORT_DB="jdbc:mysql://127.0.0.1:3309/tts_coach_verify_abcd?useSSL=false&allowPublicKeyRetrieval=true" \
+            VERIFY_USER=root VERIFY_PASSWORD="$MYSQL_PWD" verify CoachHistoryIntegrationTest
+          create_schema tts_redis_verify_ci
+          SPRING_DATASOURCE_URL="jdbc:mysql://127.0.0.1:3309/tts_redis_verify_ci?useSSL=false&allowPublicKeyRetrieval=true" \
+            SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD="$MYSQL_PWD" \
+            verify RedisRateLimitIntegrationTest,MediaStreamingMemoryIntegrationTest \
+            -Dphase8.redis.enabled=true -Dfctts.it.media-streaming=true
+
+  coach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: coach_agent/requirements.txt
+      - run: python -m pip install -r coach_agent/requirements.txt
+      - run: python -m unittest -v test_coach
+        working-directory: coach_agent
+
+  vs:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+          cache: pnpm
+          cache-dependency-path: vs/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: node --test tests/*.test.mjs
+      - run: pnpm build
 
   python:
     runs-on: ubuntu-latest
@@ -107,7 +207,8 @@ jobs:
           curl --fail --silent --show-error http://127.0.0.1:9091/actuator/health/liveness
           curl --fail --silent --show-error http://127.0.0.1:9091/actuator/health/readiness
           curl --fail --silent --show-error http://127.0.0.1:9091/actuator/health/redis
-          curl --fail --silent --show-error http://127.0.0.1:8081/ > /dev/null
+          # Port 8081 serves the API. The SPA root belongs to Nginx.
+          python scripts/api_smoke.py
           docker compose exec -T backend-1 ffmpeg -version
           docker compose exec -T backend-1 ffprobe -version
       - name: Run Redis and MySQL outage/recovery drill
@@ -192,7 +293,24 @@ jobs:
             'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --protocol=tcp -h 127.0.0.1 \
              -u"$MYSQL_USER" "$MYSQL_DATABASE"' <<< "$fixture_sql"
 
+          coach_check() {
+            python scripts/coach_restore.py "$1" | docker compose exec -T mysql sh -c '
+              MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --protocol=tcp -h 127.0.0.1 \
+              --default-character-set=utf8mb4 -BN -u"$MYSQL_USER" "$MYSQL_DATABASE"'
+          }
+          verify_tables() {
+            docker compose exec -T mysql sh -c '
+              MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --protocol=tcp -h 127.0.0.1 \
+              -BN -u"$MYSQL_USER" "$MYSQL_DATABASE" -e "SHOW TABLES"' | sort > "$RUNNER_TEMP/tables"
+            cut -f1 "$1" | sort > "$RUNNER_TEMP/counted"
+            diff -u "$RUNNER_TEMP/tables" "$RUNNER_TEMP/counted"
+          }
+          printf '4\n6\n' > "$RUNNER_TEMP/expected-links"
+          coach_check seed > "$RUNNER_TEMP/before-links"
+          diff -u "$RUNNER_TEMP/expected-links" "$RUNNER_TEMP/before-links"
           count_sql='SELECT "user", COUNT(*) FROM `user`
+            UNION ALL SELECT "speaking_history", COUNT(*) FROM speaking_history
+            UNION ALL SELECT "coach_message", COUNT(*) FROM coach_message
             UNION ALL SELECT "voice", COUNT(*) FROM voice
             UNION ALL SELECT "courseware_project", COUNT(*) FROM courseware_project
             UNION ALL SELECT "courseware_project_revision", COUNT(*) FROM courseware_project_revision
@@ -201,12 +319,17 @@ jobs:
             UNION ALL SELECT "async_task_admission_lock", COUNT(*) FROM async_task_admission_lock
             UNION ALL SELECT "stored_object_metadata", COUNT(*) FROM stored_object_metadata
             UNION ALL SELECT "pending_file_cleanup", COUNT(*) FROM pending_file_cleanup
+            UNION ALL SELECT "refresh_token", COUNT(*) FROM refresh_token
+            UNION ALL SELECT "coach_session", COUNT(*) FROM coach_session
+            UNION ALL SELECT "coach_report", COUNT(*) FROM coach_report
+            UNION ALL SELECT "coach_outbox", COUNT(*) FROM coach_outbox
             UNION ALL SELECT "flyway_schema_history", COUNT(*) FROM flyway_schema_history;'
           docker compose exec -T mysql sh -c \
             'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --protocol=tcp -h 127.0.0.1 \
              -u"$MYSQL_USER" --skip-column-names "$MYSQL_DATABASE"' \
             <<< "$count_sql" > artifacts/phase11/backup-counts-before.tsv
 
+          verify_tables artifacts/phase11/backup-counts-before.tsv
           backup=artifacts/phase11/dedicated-schema.sql
           docker compose exec -T mysql sh -c \
             'MYSQL_PWD="$MYSQL_PASSWORD" exec mysqldump --protocol=tcp -h 127.0.0.1 \
@@ -232,6 +355,9 @@ jobs:
           diff --unified artifacts/phase11/backup-counts-before.tsv \
             artifacts/phase11/backup-counts-restored.tsv
 
+          verify_tables artifacts/phase11/backup-counts-restored.tsv
+          coach_check verify > "$RUNNER_TEMP/restored-links"
+          diff -u "$RUNNER_TEMP/expected-links" "$RUNNER_TEMP/restored-links"
           docker compose start backend-1 backend-2
           timeout 240 bash -c \
             'until curl --fail --silent http://127.0.0.1:9091/actuator/health/readiness; do sleep 5; done'
@@ -252,6 +378,7 @@ jobs:
               --header "Authorization: Bearer $token" \
               "http://127.0.0.1:8081${endpoint}" > /dev/null
           done
+          python scripts/coach_restore.py api
       - name: Collect Compose diagnostics
         if: always()
         shell: bash
@@ -272,6 +399,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: production-gate-linux-diagnostics
-          path: artifacts/phase11
+          # Keep raw SQL, login tokens, and process environments off public artifacts.
+          path: |
+            artifacts/phase11/fault-drill.json
+            artifacts/phase11/redis-mixed.json
+            artifacts/phase11/post-restart-voices.json
+            artifacts/phase11/backup-counts-*.tsv
+            artifacts/phase11/backup-size.txt
+            artifacts/phase11/*.sha256
+            artifacts/phase11/compose-*.txt
           if-no-files-found: warn
           retention-days: 14

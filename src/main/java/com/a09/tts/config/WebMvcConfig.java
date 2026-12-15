@@ -28,7 +28,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/auth/phone/code", "/auth/phone/login",
                         "/user/login", "/user/register", "/user/refresh", "/user/logout",
                         "/user/phone/code", "/user/phone/login", "/api/user/**",
-                        "/actuator/health", "/css/**", "/js/**", "/assets/**",
+                        "/internal/coach/search", "/actuator/health", "/css/**", "/js/**", "/assets/**",
                         "/images/**", "/static/**", "/ws/asr/stream")
                 .order(1);
         registry.addInterceptor(rateLimitInterceptor).addPathPatterns("/**").order(2);

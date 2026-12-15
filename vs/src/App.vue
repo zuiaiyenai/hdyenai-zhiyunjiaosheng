@@ -17,7 +17,7 @@ import './courseware.css'
 import './providers.css'
 import './interactive.css'
 
-const page = ref('home')
+const page = ref(window.location.hash === '#coach' ? 'dialogue' : 'home')
 const loginOpen = ref(true)
 const toast = ref({ text: '', error: false, show: false })
 const working = ref('')
@@ -112,6 +112,7 @@ function selectPage(next) {
     return
   }
   page.value = next
+  if (next === 'dialogue' || window.location.hash === '#coach') window.history.replaceState(null, '', window.location.pathname + window.location.search + (next === 'dialogue' ? '#coach' : ''))
   if (next === 'report') loadReport()
   if (next === 'voices' && connected.value) loadVoices()
   if (next === 'tasks' && connected.value) taskCenter.value?.refresh()
@@ -126,9 +127,10 @@ async function logout() {
   loginOpen.value = true
   notify('已退出登录')
 }
-async function onLoginSuccess() {
+async function onLoginSuccess(source) {
   loginOpen.value = false
-  notify('登录成功')
+  page.value = 'profile'
+  notify(source === 'register' ? '注册并登录成功' : '登录成功')
   await loadVoices()
 }
 function selectReadingStyle(style) {
@@ -469,7 +471,7 @@ onBeforeUnmount(stopVoicePreview)
 </script>
 
 <template>
-  <AppHeader :page="page" :username="connection.username" :role="connection.role" :connected="connected" @navigate="selectPage" @login="loginOpen = true" @logout="logout" />
+  <AppHeader :page="page" :username="connection.username" :role="connection.role" :connected="connected" @navigate="selectPage" @login="loginOpen = true" />
   <div v-if="working" class="task-strip" role="status" aria-live="polite">
     <span class="spinner" aria-hidden="true"></span>
     <span><b>{{ workingLabel }}</b><small>请保持当前页面开启，完成后会自动更新结果</small></span>
@@ -579,10 +581,34 @@ onBeforeUnmount(stopVoicePreview)
     </section>
 
     <SpeechProviders ref="speechProviders" v-show="page === 'providers'" :connected="connected" @notify="notify" />
-    <DialogueWorkspace v-show="page === 'dialogue'" :connected="connected" @notify="notify" />
+    <DialogueWorkspace v-if="page === 'dialogue'" :connected="connected" @notify="notify" />
     <RealtimeAsr v-show="page === 'realtime'" :connected="connected" @notify="notify" />
     <CoursewareWorkspace ref="coursewareWorkspace" v-show="page === 'courseware'" :connected="connected" :voices="voiceLibrary" @notify="notify" />
     <TaskCenter ref="taskCenter" v-if="connection.role === 'ADMIN'" v-show="page === 'tasks'" :connected="connected" @notify="notify" />
+
+    <section v-if="connected" v-show="page === 'profile'" class="page profile-page">
+      <div class="page-heading"><div><span class="eyebrow">Account Center</span><h1>个人中心</h1><p>查看当前账号信息并管理登录状态。</p></div><span class="status-pill ready">账号已登录</span></div>
+      <div class="profile-layout">
+        <article class="panel profile-card">
+          <span class="profile-avatar">{{ connection.username.trim().charAt(0) || '用' }}</span>
+          <div class="profile-identity"><span>当前账号</span><h2>{{ connection.username }}</h2><small>{{ connection.role === 'ADMIN' ? '管理员' : '普通用户' }}</small></div>
+          <dl class="profile-details">
+            <div><dt>用户 ID</dt><dd>{{ connection.userId ?? '—' }}</dd></div>
+            <div><dt>账号角色</dt><dd>{{ connection.role || 'USER' }}</dd></div>
+            <div><dt>会话状态</dt><dd class="profile-online">正常</dd></div>
+          </dl>
+        </article>
+        <article class="panel profile-actions-card">
+          <h2 class="panel-title"><span>账号操作</span><small>快捷进入个人功能或退出当前账号</small></h2>
+          <div class="panel-body profile-actions">
+            <button class="secondary" @click="selectPage('voices')">我的音色</button>
+            <button class="secondary" @click="selectPage('courseware')">我的课件</button>
+            <button class="secondary" @click="selectPage('report')">学习报告</button>
+            <button class="danger-button" @click="logout">退出登录</button>
+          </div>
+        </article>
+      </div>
+    </section>
   </main>
   <LoginModal :open="loginOpen" @close="loginOpen = false" @success="onLoginSuccess" @message="notify" />
   <div class="toast" :class="{ show: toast.show, error: toast.error }"><span>{{ toast.error ? '!' : '✓' }}</span>{{ toast.text }}</div>

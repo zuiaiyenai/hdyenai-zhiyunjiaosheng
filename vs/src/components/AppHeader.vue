@@ -8,9 +8,15 @@ const props = defineProps({
   role: { type: String, default: null },
   connected: Boolean
 })
-defineEmits(['navigate', 'login', 'logout'])
+const emit = defineEmits(['navigate', 'login'])
 
 const nav = computed(() => navigationForRole(props.role))
+const avatarText = computed(() => props.connected ? (props.username.trim().charAt(0) || '用') : '师')
+
+function openAccount() {
+  if (props.connected) emit('navigate', 'profile')
+  else emit('login')
+}
 </script>
 
 <template>
@@ -19,10 +25,10 @@ const nav = computed(() => navigationForRole(props.role))
     <nav aria-label="主导航">
       <button v-for="[id, label] in nav" :key="id" class="nav-btn" :class="{ active: page === id }" @click="$emit('navigate', id)">{{ label }}</button>
     </nav>
-    <button class="user" :title="connected ? '点击退出登录' : '点击登录'" @click="$emit(connected ? 'logout' : 'login')">
+    <button class="user" :title="connected ? '打开个人中心' : '点击登录'" @click="openAccount">
       <span class="connection-state" :class="{ online: connected }"><i></i>{{ connected ? '服务已连接' : '预览模式' }}</span>
-      <span class="avatar">师</span>
-      <span class="user-copy"><b>{{ username }}</b><small>{{ role || '访客' }} · {{ connected ? '退出' : '登录' }}</small></span>
+      <span class="avatar">{{ avatarText }}</span>
+      <span class="user-copy"><b>{{ username }}</b><small>{{ role || '访客' }} · {{ connected ? '个人中心' : '登录' }}</small></span>
     </button>
   </header>
 </template>
