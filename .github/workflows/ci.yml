@@ -107,7 +107,8 @@ jobs:
           curl --fail --silent --show-error http://127.0.0.1:9091/actuator/health/liveness
           curl --fail --silent --show-error http://127.0.0.1:9091/actuator/health/readiness
           curl --fail --silent --show-error http://127.0.0.1:9091/actuator/health/redis
-          curl --fail --silent --show-error http://127.0.0.1:8081/ > /dev/null
+          # Port 8081 serves the API. The SPA root belongs to Nginx.
+          python scripts/api_smoke.py
           docker compose exec -T backend-1 ffmpeg -version
           docker compose exec -T backend-1 ffprobe -version
       - name: Run Redis and MySQL outage/recovery drill
@@ -201,6 +202,10 @@ jobs:
             UNION ALL SELECT "async_task_admission_lock", COUNT(*) FROM async_task_admission_lock
             UNION ALL SELECT "stored_object_metadata", COUNT(*) FROM stored_object_metadata
             UNION ALL SELECT "pending_file_cleanup", COUNT(*) FROM pending_file_cleanup
+            UNION ALL SELECT "refresh_token", COUNT(*) FROM refresh_token
+            UNION ALL SELECT "coach_session", COUNT(*) FROM coach_session
+            UNION ALL SELECT "coach_report", COUNT(*) FROM coach_report
+            UNION ALL SELECT "coach_outbox", COUNT(*) FROM coach_outbox
             UNION ALL SELECT "flyway_schema_history", COUNT(*) FROM flyway_schema_history;'
           docker compose exec -T mysql sh -c \
             'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --protocol=tcp -h 127.0.0.1 \
@@ -272,6 +277,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: production-gate-linux-diagnostics
-          path: artifacts/phase11
+          # Keep raw SQL, login tokens, and process environments off public artifacts.
+          path: |
+            artifacts/phase11/fault-drill.json
+            artifacts/phase11/redis-mixed.json
+            artifacts/phase11/post-restart-voices.json
+            artifacts/phase11/backup-counts-*.tsv
+            artifacts/phase11/backup-size.txt
+            artifacts/phase11/*.sha256
+            artifacts/phase11/compose-*.txt
           if-no-files-found: warn
           retention-days: 14

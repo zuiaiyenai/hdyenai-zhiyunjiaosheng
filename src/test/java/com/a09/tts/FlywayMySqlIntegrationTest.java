@@ -55,8 +55,7 @@ class FlywayMySqlIntegrationTest {
                                 + "WHERE table_schema = DATABASE() "
                                 + "AND table_name IN ('user', 'voice', 'speaking_history')",
                         Integer.class));
-                assertEquals(16, jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
+                com.a09.tts.MigrationAssertions.assertComplete(jdbc);
                 assertEquals(1, jdbc.queryForObject(
                         "SELECT COUNT(*) FROM information_schema.columns "
                                 + "WHERE table_schema = DATABASE() "
@@ -130,8 +129,7 @@ class FlywayMySqlIntegrationTest {
                 assertEquals(1, jdbc.queryForObject(
                         "SELECT COUNT(*) FROM speaking_history WHERE session_id = 'phase2-session'",
                         Integer.class));
-                assertEquals(16, jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
+                com.a09.tts.MigrationAssertions.assertComplete(jdbc);
             }
         } finally {
             verifier.clean();
@@ -153,6 +151,9 @@ class FlywayMySqlIntegrationTest {
             JdbcTemplate jdbc = new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
                     url, username, password));
             jdbc.execute("ALTER TABLE user ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'");
+            jdbc.execute("ALTER TABLE user ADD COLUMN role VARCHAR(20) NULL");
+            jdbc.update("INSERT INTO user(username,password,permission,role,status) VALUES (?,?,?,?,?)",
+                    "legacy_disabled", "hash", true, "USER", "DISABLED");
             jdbc.update("INSERT INTO user(username, password, permission) VALUES (?, ?, ?)",
                     "legacy_user", "hash", false);
             jdbc.update("INSERT INTO user(username, password, permission) VALUES (?, ?, ?)",
@@ -162,6 +163,11 @@ class FlywayMySqlIntegrationTest {
 
             Flyway.configure().dataSource(url, username, password).load().migrate();
 
+            assertEquals("USER:DISABLED", jdbc.queryForObject(
+                    "SELECT CONCAT(role, ':', status) FROM user WHERE username = 'legacy_disabled'", String.class));
+            assertEquals(0, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() " +
+                            "AND table_name = 'user' AND column_name IN ('legacy_v12_status','legacy_v12_role')", Integer.class));
             assertEquals("USER", jdbc.queryForObject(
                     "SELECT role FROM user WHERE username = 'legacy_user'", String.class));
             assertEquals("ADMIN", jdbc.queryForObject(
@@ -173,8 +179,7 @@ class FlywayMySqlIntegrationTest {
             assertEquals(1, jdbc.queryForObject(
                     "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() " +
                             "AND table_name = 'refresh_token'", Integer.class));
-            assertEquals(16, jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
+            com.a09.tts.MigrationAssertions.assertComplete(jdbc);
         } finally {
             cleaner.clean();
         }
@@ -198,6 +203,8 @@ class FlywayMySqlIntegrationTest {
                     "v13_user", "hash", false);
             Integer userId = jdbc.queryForObject(
                     "SELECT user_id FROM user WHERE username = 'v13_user'", Integer.class);
+            assertEquals(-543191107, jdbc.queryForObject(
+                    "SELECT checksum FROM flyway_schema_history WHERE version = '13' AND success = 1", Integer.class));
             String firstId = "11111111-1111-1111-1111-111111111111";
             String secondId = "22222222-2222-2222-2222-222222222222";
             jdbc.update("INSERT INTO refresh_token(token_id, user_id, token_hash, expires_at, created_at, " +
@@ -223,8 +230,7 @@ class FlywayMySqlIntegrationTest {
                                     "WHERE table_schema = DATABASE() AND table_name = 'refresh_token' " +
                                     "AND column_name = 'expires_at'", String.class)
                     .contains("on update"));
-            assertEquals(16, jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
+            com.a09.tts.MigrationAssertions.assertComplete(jdbc);
         } finally {
             cleaner.clean();
         }

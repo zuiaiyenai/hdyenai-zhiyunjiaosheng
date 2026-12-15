@@ -50,8 +50,7 @@ class PendingFileCleanupMySqlIntegrationTest {
             assertTrue(repository.complete(retry.id(), "worker-b"));
             assertFalse(repository.complete(retry.id(), "worker-b"));
             assertEquals(0, repository.findBatch(100).size());
-            assertEquals(12, jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class));
+            com.a09.tts.MigrationAssertions.assertComplete(jdbc);
         } finally {
             flyway.clean();
         }
