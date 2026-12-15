@@ -90,7 +90,10 @@ jobs:
           create_schema tts_coach_verify_abcd
           COACH_LIVE_REPORT_DB="jdbc:mysql://127.0.0.1:3309/tts_coach_verify_abcd?useSSL=false&allowPublicKeyRetrieval=true" \
             VERIFY_USER=root VERIFY_PASSWORD="$MYSQL_PWD" verify CoachHistoryIntegrationTest
-          verify RedisRateLimitIntegrationTest,MediaStreamingMemoryIntegrationTest \
+          create_schema tts_redis_verify_ci
+          SPRING_DATASOURCE_URL="jdbc:mysql://127.0.0.1:3309/tts_redis_verify_ci?useSSL=false&allowPublicKeyRetrieval=true" \
+            SPRING_DATASOURCE_USERNAME=root SPRING_DATASOURCE_PASSWORD="$MYSQL_PWD" \
+            verify RedisRateLimitIntegrationTest,MediaStreamingMemoryIntegrationTest \
             -Dphase8.redis.enabled=true -Dfctts.it.media-streaming=true
 
   coach:
